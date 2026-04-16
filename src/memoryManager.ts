@@ -13,23 +13,50 @@ export interface Memory {
   };
 }
 
+export interface UserConfig {
+  apiEndpoint: string;
+  apiToken: string;
+}
+
 export class MemoryManager {
   private memories: Memory[] = [];
   private memoryPath: string;
-  private apiEndpoint: string;
-  private apiToken: string;
+  private configPath: string;
+  private config: UserConfig;
 
   constructor() {
     this.memoryPath = path.join(app.getPath('userData'), 'memories.json');
-    this.apiEndpoint = process.env.AI_API_ENDPOINT || 'https://gemini-multiple-key.vercel.app/v1';
-    this.apiToken = process.env.AI_API_TOKEN || '';
-    if (!this.apiToken) {
-      console.warn('WARNING: AI_API_TOKEN is not set. Memory system will not function correctly.');
-    }
+    this.configPath = path.join(app.getPath('userData'), 'config.json');
+    
+    // Default values
+    this.config = {
+      apiEndpoint: process.env.AI_API_ENDPOINT || 'https://gemini-multiple-key.vercel.app/v1',
+      apiToken: process.env.AI_API_TOKEN || ''
+    };
   }
 
   async init() {
+    await this.loadConfig();
     await this.load();
+  }
+
+  async loadConfig(): Promise<UserConfig> {
+    try {
+      const data = await fs.readFile(this.configPath, 'utf-8');
+      this.config = JSON.parse(data);
+    } catch (e) {
+      // Configuration doesn't exist yet, keep defaults
+    }
+    return this.config;
+  }
+
+  async saveConfig(config: UserConfig) {
+    this.config = config;
+    await fs.writeFile(this.configPath, JSON.stringify(this.config, null, 2));
+  }
+
+  getConfig(): UserConfig {
+    return this.config;
   }
 
   private async load() {
@@ -46,14 +73,14 @@ export class MemoryManager {
   }
 
   async getEmbedding(text: string): Promise<number[]> {
-    if (!this.apiToken) throw new Error('API_TOKEN_MISSING');
+    if (!this.config.apiToken) throw new Error('API_TOKEN_MISSING');
     
     try {
-      const response = await fetch(`${this.apiEndpoint}/embeddings`, {
+      const response = await fetch(`${this.config.apiEndpoint}/embeddings`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${this.apiToken}`
+          'Authorization': `Bearer ${this.config.apiToken}`
         },
         body: JSON.stringify({
           model: 'gemini-embedding-2-preview',

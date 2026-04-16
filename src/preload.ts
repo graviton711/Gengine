@@ -11,5 +11,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
   quitApp: () => ipcRenderer.send('quit-app'),
   getAutoStartStatus: () => ipcRenderer.invoke('get-autostart-status'),
   toggleAutoStart: () => ipcRenderer.invoke('toggle-autostart'),
-  saveFile: (payload: { content: string, filename: string }) => ipcRenderer.invoke('save-file', payload),
+  saveFile: (content: string, filename: string) => ipcRenderer.invoke('save-file', { content, filename }),
+  getAPIConfig: () => ipcRenderer.invoke('get-api-config'),
+  saveAPIConfig: (config: any) => ipcRenderer.invoke('set-api-config', config),
+  getHistory: () => ipcRenderer.invoke('get-history'),
+  loadChat: (id: string) => ipcRenderer.invoke('load-chat', id),
+  saveChat: (conversation: any) => ipcRenderer.invoke('save-chat', conversation),
+  deleteChat: (id: string) => ipcRenderer.invoke('delete-chat', id),
 });

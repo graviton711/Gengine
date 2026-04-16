@@ -2,10 +2,12 @@ import { app, BrowserWindow, ipcMain, screen, dialog } from 'electron';
 import * as path from 'path';
 import * as fs from 'fs/promises';
 import { MemoryManager } from './memoryManager';
+import { HistoryManager } from './historyManager';
 import 'dotenv/config';
 
 let mainWindow: BrowserWindow | null = null;
 const memoryManager = new MemoryManager();
+const historyManager = new HistoryManager();
 
 let lastBallX = 0;
 let lastBallY = 0;
@@ -252,6 +254,7 @@ function createWindow() {
 
 app.whenReady().then(async () => {
   await memoryManager.init();
+  await historyManager.init();
   createWindow();
 });
 
@@ -310,9 +313,12 @@ ipcMain.handle('ai-request', async (_event: any, payload: { messages: any[] }) =
     return { error: 'INVALID_PAYLOAD: Messages array is required' };
   }
   const { messages } = payload;
-  const apiToken = process.env.AI_API_TOKEN;
+  const config = memoryManager.getConfig();
+  const apiToken = config.apiToken;
+  const apiEndpoint = config.apiEndpoint;
+  
   if (!apiToken) {
-    return { error: 'BRAIN_DISCONNECTED: AI_API_TOKEN is missing in .env configuration.' };
+    return { error: 'CONFIG_MISSING' };
   }
   
   // Step 1: Memory Retrieval
@@ -334,7 +340,7 @@ ipcMain.handle('ai-request', async (_event: any, payload: { messages: any[] }) =
   }
 
   try {
-    const response = await fetch(process.env.AI_API_ENDPOINT || 'https://gemini-multiple-key.vercel.app/v1/chat/completions', {
+    const response = await fetch(`${apiEndpoint}/chat/completions`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -370,7 +376,9 @@ ipcMain.handle('ai-request', async (_event: any, payload: { messages: any[] }) =
 
 // Helper: Fact Extraction Logic with Retry (Hardened)
 async function extractAndPersist(userMsg: any, assistantMsg: string, retries = 2) {
-  const apiToken = process.env.AI_API_TOKEN;
+  const config = memoryManager.getConfig();
+  const apiToken = config.apiToken;
+  const apiEndpoint = config.apiEndpoint;
   if (!apiToken) return;
 
   try {
@@ -388,7 +396,7 @@ GEngine: ${assistantMsg}
 
 Trích xuất facts (tiếng Việt):`;
 
-    const response = await fetch(process.env.AI_API_ENDPOINT || 'https://gemini-multiple-key.vercel.app/v1/chat/completions', {
+    const response = await fetch(`${apiEndpoint}/chat/completions`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -426,6 +434,33 @@ Trích xuất facts (tiếng Việt):`;
 
 ipcMain.on('clear-memory', () => {
     memoryManager.clear();
+});
+
+ipcMain.handle('get-api-config', async () => {
+  return await memoryManager.loadConfig();
+});
+
+ipcMain.handle('set-api-config', async (_event, config: any) => {
+  await memoryManager.saveConfig(config);
+  return { success: true };
+});
+
+ipcMain.handle('get-history', () => {
+  return historyManager.getHistorySummaries();
+});
+
+ipcMain.handle('load-chat', (_event, id: string) => {
+  return historyManager.getConversationById(id);
+});
+
+ipcMain.handle('save-chat', async (_event, conversation: any) => {
+  await historyManager.saveConversation(conversation);
+  return { success: true };
+});
+
+ipcMain.handle('delete-chat', async (_event, id: string) => {
+  await historyManager.deleteConversation(id);
+  return { success: true };
 });
 
 ipcMain.on('quit-app', () => {

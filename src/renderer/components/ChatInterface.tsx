@@ -15,10 +15,12 @@ import {
   Image as ImageIcon,
   MoreVertical,
   LogOut,
-  Check
+  Check,
+  Library
 } from 'lucide-react';
 import { MiniCore } from './MiniCore';
 import { MarkdownRenderer } from './MarkdownRenderer';
+import { ConversationSidebar } from './ConversationSidebar';
 
 interface Message {
   id: string;
@@ -113,6 +115,18 @@ interface ChatInterfaceProps {
   onQuit?: () => void;
   autoStart?: boolean;
   onToggleAutoStart?: () => void;
+  apiConfig: {
+    apiEndpoint: string;
+    apiToken: string;
+  };
+  onSaveAPIConfig: (config: { apiEndpoint: string; apiToken: string }) => void;
+  isHistoryOpen: boolean;
+  onToggleHistory: () => void;
+  historySummaries: any[];
+  activeConversationId: string | null;
+  onSelectConversation: (id: string) => void;
+  onNewChat: () => void;
+  onDeleteConversation: (id: string) => void;
 }
 
 export const ChatInterface: React.FC<ChatInterfaceProps> = ({
@@ -129,12 +143,33 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({
   onToast,
   onQuit,
   autoStart,
-  onToggleAutoStart
+  onToggleAutoStart,
+  apiConfig,
+  onSaveAPIConfig,
+  isHistoryOpen,
+  onToggleHistory,
+  historySummaries,
+  activeConversationId,
+  onSelectConversation,
+  onNewChat,
+  onDeleteConversation
 }) => {
   const [input, setInput] = useState('');
   const [isFocused, setIsFocused] = useState(false);
   const [selectedFile, setSelectedFile] = useState<any>(null);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  
+  const [tempEndpoint, setTempEndpoint] = useState(apiConfig.apiEndpoint);
+  const [tempToken, setTempToken] = useState(apiConfig.apiToken);
+  const [isSavingConfig, setIsSavingConfig] = useState(false);
+
+  // Sync temp state with incoming props when menu opens
+  useEffect(() => {
+    if (isMenuOpen) {
+      setTempEndpoint(apiConfig.apiEndpoint);
+      setTempToken(apiConfig.apiToken);
+    }
+  }, [isMenuOpen, apiConfig]);
   const scrollRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -269,26 +304,27 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({
       </div>
 
       {/* 1. Header Area - Outside overflow-hidden for Menu Pop-out */}
-      <div
+      <div 
         className="h-[50px] flex items-center justify-between px-4 shrink-0 cursor-move border-b border-white/[0.05] rounded-t-[24px] z-[101] relative"
         style={{ WebkitAppRegion: 'drag' } as any}
       >
-        <div className="flex items-center gap-2">
-          <MiniCore size={24} isThinking={isTyping} />
-          <motion.div
-            initial={{ opacity: 0, x: -5 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ delay: 0.2, duration: 0.3 }}
-            className="flex flex-col"
+        <div className="flex items-center gap-3">
+          <button 
+            onClick={onToggleHistory}
+            className={`p-1.5 rounded-lg transition-all ${isHistoryOpen ? 'bg-neural-cyan/20 text-neural-cyan' : 'bg-white/5 hover:bg-white/10 text-white/40 hover:text-white'}`}
+            title="Conversation Library"
+            style={{ WebkitAppRegion: 'no-drag' } as any}
           >
-            <span className="text-[12px] font-bold tracking-tight leading-none mb-0.5" style={{ color: 'var(--text-main)' }}>GEngine</span>
-            <div className="flex items-center gap-1 opacity-50">
-                <div className={`w-1 h-1 rounded-full ${isTyping ? 'bg-neural-cyan animate-pulse' : 'bg-emerald-500'}`} />
-                <span className="text-[8px] font-bold uppercase tracking-widest" style={{ color: 'var(--text-main)' }}>
-                    {isTyping ? 'Syncing' : 'Active'}
-                </span>
+            <Library size={14} />
+          </button>
+          
+          <div className="flex items-center gap-2">
+            <MiniCore size={20} isThinking={isTyping} />
+            <div className="flex flex-col">
+              <span className="text-[10px] font-black uppercase tracking-[0.2em] leading-none" style={{ color: 'var(--text-main)' }}>GEngine</span>
+              <span className="text-[7px] font-bold opacity-30 uppercase tracking-[0.1em] mt-1">Core active</span>
             </div>
-          </motion.div>
+          </div>
         </div>
 
         <motion.div
@@ -323,12 +359,62 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({
                   initial={{ opacity: 0, y: 5, scale: 0.95 }}
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   exit={{ opacity: 0, y: 3, scale: 0.95 }}
-                  className="absolute top-full right-0 mt-2 w-48 min-w-[192px] premium-glass border border-white/20 rounded-xl z-[999] shadow-[0_15px_35px_rgba(0,0,0,0.5)] backdrop-blur-3xl pt-1.5 pb-1.5"
+                  className="absolute top-full right-0 mt-2 w-56 min-w-[224px] premium-glass border border-white/20 rounded-xl z-[999] shadow-[0_15px_35px_rgba(0,0,0,0.5)] backdrop-blur-3xl pt-1.5 pb-1.5"
                   style={{
                     backgroundColor: 'rgba(15, 23, 42, 0.98)',
                     transformOrigin: 'top right'
                   }}
                 >
+                  <div className="px-4 py-2 mb-1">
+                    <p className="text-[9px] font-bold text-neural-cyan/60 uppercase tracking-widest mb-3">Brain Link</p>
+                    
+                    <div className="space-y-3">
+                      <div className="space-y-1">
+                        <label className="text-[8px] uppercase tracking-tighter opacity-40 ml-1">Endpoint</label>
+                        <input
+                          type="text"
+                          value={tempEndpoint}
+                          onChange={(e) => setTempEndpoint(e.target.value)}
+                          placeholder="API Endpoint..."
+                          className="w-full bg-white/5 border border-white/10 rounded-lg px-2.5 py-1.5 text-[10px] outline-none focus:border-neural-cyan/50 transition-all"
+                        />
+                      </div>
+
+                      <div className="space-y-1">
+                        <label className="text-[8px] uppercase tracking-tighter opacity-40 ml-1">Access Token</label>
+                        <input
+                          type="password"
+                          value={tempToken}
+                          onChange={(e) => setTempToken(e.target.value)}
+                          placeholder="API Token..."
+                          className="w-full bg-white/5 border border-white/10 rounded-lg px-2.5 py-1.5 text-[10px] outline-none focus:border-neural-vibrant/50 transition-all font-mono"
+                        />
+                      </div>
+
+                      <button
+                        onClick={async () => {
+                          setIsSavingConfig(true);
+                          await onSaveAPIConfig({ apiEndpoint: tempEndpoint, apiToken: tempToken });
+                          setTimeout(() => {
+                             setIsSavingConfig(false);
+                             setIsMenuOpen(false);
+                          }, 600);
+                        }}
+                        disabled={isSavingConfig}
+                        className={`w-full py-1.5 rounded-lg text-[9px] font-bold uppercase tracking-wider transition-all flex items-center justify-center gap-2 ${
+                           isSavingConfig 
+                           ? 'bg-green-500/20 text-green-400' 
+                           : 'bg-neural-cyan/20 hover:bg-neural-cyan/30 text-neural-cyan hover:text-white'
+                        }`}
+                      >
+                        {isSavingConfig ? <Check size={10} /> : <Zap size={10} />}
+                        {isSavingConfig ? 'Linked' : 'Sync Link'}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="h-[1px] bg-white/10 mx-2 mb-1" />
+
                   <button
                     onClick={() => {
                       onClear();
@@ -394,13 +480,24 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({
         </motion.div>
       </div>
 
-      {/* 2. Main Chat Area - Overflow Hidden specifically here */}
-      <motion.div
-        className="flex-1 flex flex-col overflow-hidden relative rounded-b-[24px]"
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={{ delay: 0.1, duration: 0.4, ease: "easeOut" }}
-      >
+      {/* 2. Main Body with Sidebar integration */}
+      <div className="flex-1 flex overflow-hidden relative rounded-b-[24px]">
+        <ConversationSidebar
+          isOpen={isHistoryOpen}
+          activeId={activeConversationId}
+          history={historySummaries}
+          onSelect={onSelectConversation}
+          onNewChat={onNewChat}
+          onDelete={onDeleteConversation}
+          theme={theme}
+        />
+
+        <motion.div
+          className="flex-1 flex flex-col overflow-hidden relative"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ delay: 0.1, duration: 0.4, ease: "easeOut" }}
+        >
           <div 
             ref={scrollRef}
             className="flex-1 overflow-y-auto p-4 space-y-4 scroll-smooth scrollbar-hide"
@@ -526,8 +623,9 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({
                 <span>Quantum Link</span>
                 <span>v3.1</span>
             </div>
-          </div>
+            </div>
+          </motion.div>
+        </div>
       </motion.div>
-    </motion.div>
   );
 };

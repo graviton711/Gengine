@@ -17,6 +17,12 @@ declare global {
       stopDrag: () => void;
       getAutoStartStatus: () => Promise<boolean>;
       toggleAutoStart: () => Promise<boolean>;
+      getAPIConfig: () => Promise<{ apiEndpoint: string, apiToken: string }>;
+      saveAPIConfig: (config: { apiEndpoint: string, apiToken: string }) => Promise<void>;
+      getHistory: () => Promise<any[]>;
+      loadChat: (id: string) => Promise<any>;
+      saveChat: (conversation: any) => Promise<void>;
+      deleteChat: (id: string) => Promise<void>;
       quitApp: () => void;
     };
   }
@@ -38,6 +44,13 @@ export default function App() {
   const [isAutoStartEnabled, setIsAutoStartEnabled] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [undoBuffer, setUndoBuffer] = useState<{ message: Message; index: number } | null>(null);
+  const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
+  const [historySummaries, setHistorySummaries] = useState<any[]>([]);
+  const [isHistoryOpen, setIsHistoryOpen] = useState(false);
+  const [apiConfig, setApiConfig] = useState<{ apiEndpoint: string, apiToken: string }>({
+    apiEndpoint: '',
+    apiToken: ''
+  });
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
     const saved = localStorage.getItem('gengine-theme');
     return (saved as 'light' | 'dark') || 'dark';
@@ -48,12 +61,45 @@ export default function App() {
   }, [theme]);
 
   useEffect(() => {
-    const fetchAutoStart = async () => {
-      const status = await window.electronAPI.getAutoStartStatus();
-      setIsAutoStartEnabled(status);
+    const fetchConfigs = async () => {
+      const autoStart = await window.electronAPI.getAutoStartStatus();
+      setIsAutoStartEnabled(autoStart);
+      
+      const config = await window.electronAPI.getAPIConfig();
+      setApiConfig(config);
+
+      const history = await window.electronAPI.getHistory();
+      setHistorySummaries(history);
     };
-    fetchAutoStart();
+    fetchConfigs();
   }, []);
+
+  // Auto-save logic
+  useEffect(() => {
+    if (activeConversationId && messages.length > 0) {
+      const active = historySummaries.find(h => h.id === activeConversationId);
+      const title = active?.title || messages[0].content.slice(0, 30) + '...';
+      
+      const saveTimeout = setTimeout(() => {
+        window.electronAPI.saveChat({
+          id: activeConversationId,
+          title,
+          updatedAt: Date.now(),
+          messages
+        }).then(() => {
+          // Refresh summaries without full fetch to keep UI responsive
+          setHistorySummaries(prev => {
+             const index = prev.findIndex(h => h.id === activeConversationId);
+             if (index === -1) return [{ id: activeConversationId, title, updatedAt: Date.now() }, ...prev];
+             const newHist = [...prev];
+             newHist[index] = { ...newHist[index], updatedAt: Date.now(), title };
+             return newHist.sort((a,b) => b.updatedAt - a.updatedAt);
+          });
+        });
+      }, 1000);
+      return () => clearTimeout(saveTimeout);
+    }
+  }, [messages, activeConversationId]);
 
   const toggleChat = (state: boolean) => {
     if (state) {
@@ -112,6 +158,10 @@ export default function App() {
       }
     }
 
+    if (!activeConversationId) {
+      setActiveConversationId(Date.now().toString());
+    }
+
     const userMessage: Message = {
       id: Date.now().toString(),
       role: 'user',
@@ -120,6 +170,18 @@ export default function App() {
 
     setMessages(prev => [...prev, userMessage]);
     setIsTyping(true);
+
+    if (!apiConfig.apiToken) {
+      setTimeout(() => {
+        setMessages(prev => [...prev, {
+          id: (Date.now() + 1).toString(),
+          role: 'assistant',
+          content: "⚠️ **Mất kết nối Brain Link**\n\nVui lòng vào **Menu (Ba chấm) -> Brain Link** để nhập **API Key** và **Endpoint**. GEngine cần bộ não để có thể trò chuyện cùng bạn."
+        }]);
+        setIsTyping(false);
+      }, 500);
+      return;
+    }
 
     try {
       const response = await window.electronAPI.sendToAI({
@@ -160,6 +222,30 @@ export default function App() {
     const newStatus = await window.electronAPI.toggleAutoStart();
     setIsAutoStartEnabled(newStatus);
     setToastMessage(newStatus ? 'Auto-start enabled' : 'Auto-start disabled');
+  };
+
+  const handleNewChat = () => {
+    setMessages([]);
+    setActiveConversationId(null);
+    setIsHistoryOpen(false);
+  };
+
+  const handleSelectConversation = async (id: string) => {
+    const chat = await window.electronAPI.loadChat(id);
+    if (chat) {
+      setMessages(chat.messages);
+      setActiveConversationId(id);
+      setIsHistoryOpen(false);
+    }
+  };
+
+  const handleDeleteConversation = async (id: string) => {
+    await window.electronAPI.deleteChat(id);
+    setHistorySummaries(prev => prev.filter(h => h.id !== id));
+    if (activeConversationId === id) {
+      handleNewChat();
+    }
+    setToastMessage('Conversation archived');
   };
 
   const clearChat = () => {
@@ -250,6 +336,18 @@ export default function App() {
                 onDeleteMessage={deleteMessage}
                 onCollapse={() => toggleChat(false)}
                 onQuickLook={handleQuickLook}
+                apiConfig={apiConfig}
+                onSaveAPIConfig={async (config) => {
+                  await window.electronAPI.saveAPIConfig(config);
+                  setApiConfig(config);
+                }}
+                isHistoryOpen={isHistoryOpen}
+                onToggleHistory={() => setIsHistoryOpen(!isHistoryOpen)}
+                historySummaries={historySummaries}
+                activeConversationId={activeConversationId}
+                onSelectConversation={handleSelectConversation}
+                onNewChat={handleNewChat}
+                onDeleteConversation={handleDeleteConversation}
               />
             </div>
           </motion.div>
