@@ -16,16 +16,44 @@
   --color-neural-cyan: #00FFE0;
 }
 
+:root {
+  --glass-bg: rgba(10, 10, 10, 0.75);
+  --glass-border: rgba(255, 255, 255, 0.1);
+  --glass-shadow: 0 10px 40px rgba(0, 0, 0, 0.4);
+  --text-main: #FFFFFF;
+  --text-muted: rgba(255, 255, 255, 0.5);
+  --bubble-gengine-bg: rgba(255, 255, 255, 0.07);
+  --bubble-gengine-border: rgba(255, 255, 255, 0.1);
+  --input-bg-inner: rgba(255, 255, 255, 0.03);
+  --header-border: rgba(255, 255, 255, 0.05);
+  --aurora-opacity: 0.15;
+}
+
+.theme-light {
+  --glass-bg: rgba(255, 255, 255, 0.85);
+  --glass-border: rgba(0, 0, 0, 0.08);
+  --glass-shadow: 0 10px 40px rgba(0, 0, 0, 0.12);
+  --text-main: #1A1A1A;
+  --text-muted: #666666;
+  --bubble-gengine-bg: rgba(0, 0, 0, 0.04);
+  --bubble-gengine-border: rgba(0, 0, 0, 0.06);
+  --input-bg-inner: rgba(0, 0, 0, 0.03);
+  --header-border: rgba(0, 0, 0, 0.06);
+  --aurora-opacity: 0.08;
+}
+
 @layer base {
   body {
     @apply bg-transparent antialiased overflow-hidden;
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
+    color: var(--text-main);
   }
 
-  /* Figma Minimal Scrollbar */
+  /* Modern Minimal Scrollbar (Figma/macOS Style) */
   ::-webkit-scrollbar {
-    width: 4px;
+    width: 6px;
+    height: 6px;
   }
 
   ::-webkit-scrollbar-track {
@@ -33,48 +61,72 @@
   }
 
   ::-webkit-scrollbar-thumb {
-    @apply bg-black/5 rounded-full transition-colors;
+    background: rgba(255, 255, 255, 0.1);
+    border-radius: 10px;
+    border: 1px solid transparent;
+    background-clip: padding-box;
+    transition: background 0.2s ease;
   }
 
   ::-webkit-scrollbar-thumb:hover {
-    @apply bg-black/10;
+    background: rgba(255, 255, 255, 0.25);
+  }
+
+  .theme-light ::-webkit-scrollbar-thumb {
+    background: rgba(0, 0, 0, 0.1);
+  }
+
+  .theme-light ::-webkit-scrollbar-thumb:hover {
+    background: rgba(0, 0, 0, 0.2);
+  }
+
+  ::-webkit-scrollbar-corner {
+    background: transparent;
   }
 }
 
-/* Shared Neural Surface - The AI's physical container (Mica-Dark) */
+/* Shared Neural Surface - The AI's physical container (Mica) */
 .neural-surface, .premium-glass {
-  @apply relative overflow-hidden bg-white/[0.03] backdrop-blur-3xl border border-white/10;
-  box-shadow:
-    0 10px 30px rgba(0, 0, 0, 0.3),
-    inset 0 0 10px rgba(255, 255, 255, 0.03);
+  position: relative;
+  background: var(--glass-bg);
+  backdrop-filter: blur(40px) saturate(180%);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow),
+              inset 0 0 10px rgba(255, 255, 255, 0.03);
+  will-change: transform, opacity;
 }
 
 .glass-sphere {
-  @apply relative overflow-hidden rounded-full bg-white/[0.05] backdrop-blur-3xl border border-white/20;
+  @apply relative overflow-hidden rounded-full backdrop-blur-3xl;
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
   box-shadow:
     0 0 20px rgba(255, 255, 255, 0.05),
     inset 0 0 15px rgba(255, 255, 255, 0.1);
+  will-change: transform, opacity;
 }
 
 .aurora-bg {
   position: absolute;
   inset: -50%;
   background: radial-gradient(circle at 50% 50%, 
-    rgba(125, 42, 232, 0.15) 0%, 
-    rgba(24, 160, 251, 0.1) 25%, 
-    rgba(0, 255, 224, 0.05) 50%, 
+    rgba(125, 42, 232, var(--aurora-opacity)) 0%, 
+    rgba(24, 160, 251, calc(var(--aurora-opacity) * 0.7)) 25%, 
+    rgba(0, 255, 224, calc(var(--aurora-opacity) * 0.3)) 50%, 
     transparent 100%
   );
   filter: blur(60px);
-  animation: aurora-float 20s infinite linear;
+  animation: aurora-float 30s infinite linear;
   z-index: -1;
   pointer-events: none;
+  will-change: transform;
 }
 
 @keyframes aurora-float {
-  0% { transform: rotate(0deg) scale(1); }
-  50% { transform: rotate(180deg) scale(1.2); }
-  100% { transform: rotate(360deg) scale(1); }
+  0% { transform: rotate(0deg) scale(1) translate(0, 0); }
+  33% { transform: rotate(120deg) scale(1.1) translate(5%, 5%); }
+  66% { transform: rotate(240deg) scale(0.9) translate(-5%, 2%); }
+  100% { transform: rotate(360deg) scale(1) translate(0, 0); }
 }
 
 .goo-container {
@@ -83,6 +135,7 @@
   /* Force GPU for complex filters */
   transform: translateZ(0);
   pointer-events: none;
+  will-change: transform;
 }
 
 .liquid-blob {
@@ -94,6 +147,7 @@
   box-shadow: 
     inset -4px -4px 10px rgba(0, 0, 0, 0.2),
     inset 4px 4px 10px rgba(255, 255, 255, 0.4);
+  will-change: transform;
 }
 
 /* Animations */
@@ -117,14 +171,15 @@
 }
 
 /* Professional "OS-Grade" UI Utilities */
-.message-bubble-jarvis {
-  @apply bg-white/[0.07] border border-white/[0.1] text-white/90 rounded-[1.25rem] rounded-tl-none backdrop-blur-3xl shadow-sm font-medium tracking-tight leading-relaxed text-justify;
-  text-justify: inter-word;
+.message-bubble-gengine {
+  background: var(--bubble-gengine-bg);
+  border: 1px solid var(--bubble-gengine-border);
+  color: var(--text-main);
+  @apply rounded-[1.25rem] rounded-tl-none backdrop-blur-3xl shadow-sm font-medium tracking-tight leading-relaxed;
 }
 
 .message-bubble-user {
-  @apply text-white rounded-[1.25rem] rounded-tr-none shadow-xl shadow-blue-500/10 font-medium tracking-tight leading-relaxed text-justify;
-  text-justify: inter-word;
+  @apply text-white rounded-[1.25rem] rounded-tr-none shadow-xl shadow-blue-500/10 font-medium tracking-tight leading-relaxed;
   /* Windows 11 / macOS Standard Blue: Deep but vibrant, no neon-cyan tint */
   background: linear-gradient(135deg, #0078D4 0%, #005A9E 100%);
   border-top: 1px solid rgba(255, 255, 255, 0.2);
@@ -139,6 +194,29 @@
   @apply hover:bg-white/5 text-gray-400 hover:text-white transition-all cursor-pointer;
 }
 
+.theme-light .figma-btn-ghost {
+  @apply hover:bg-black/5 text-gray-500 hover:text-black;
+}
+
+.neural-input-capsule {
+  background: var(--input-bg-inner);
+  border: 1px solid var(--glass-border);
+  @apply backdrop-blur-3xl rounded-full px-2 py-1 transition-all duration-300 ease-out;
+  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1),
+              inset 0 0 0 1px rgba(255, 255, 255, 0.05);
+}
+
+.neural-input-capsule:focus-within {
+  @apply border-neural-cyan bg-white/5;
+  box-shadow: 0 0 20px rgba(0, 255, 224, 0.15),
+              0 4px 15px rgba(0, 0, 0, 0.2),
+              inset 0 0 0 1px var(--color-neural-cyan);
+}
+
+.theme-light .neural-input-capsule:focus-within {
+  @apply bg-black/[0.02];
+}
+
 .neural-input-floating {
   @apply bg-white/[0.03] border border-white/[0.08] rounded-full px-4 py-2 transition-all duration-300;
   backdrop-filter: blur(20px);
@@ -151,4 +229,43 @@
 /* Motion Utilities */
 .sat-animation {
   transition: all 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.deep-ambient-shadow {
+  box-shadow: 
+    0 10px 30px -10px rgba(0, 0, 0, 0.5),
+    0 40px 80px -20px rgba(0, 0, 0, 0.6),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.05);
+}
+
+.paper-grain {
+  position: relative;
+}
+
+.paper-grain::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  opacity: 0.03;
+  pointer-events: none;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E");
+}
+
+.markdown-content.prose-clean {
+  font-size: 13px;
+  line-height: 1.8;
+  letter-spacing: -0.01em;
+  color: var(--text-main);
+}
+
+.markdown-content.prose-clean p {
+  margin-bottom: 1.25rem;
+}
+
+.markdown-content.prose-clean h1, 
+.markdown-content.prose-clean h2, 
+.markdown-content.prose-clean h3 {
+  letter-spacing: -0.02em;
+  color: var(--text-main);
+  opacity: 1;
 }

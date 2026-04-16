@@ -1,18 +1,23 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { JarvisBall } from './components/JarvisBall';
+import { GEngineBall } from './components/GEngineBall';
 import { ChatInterface } from './components/ChatInterface';
 import { QuickLookSurface } from './components/QuickLookSurface';
+import { ConfirmationModal } from './components/ConfirmationModal';
+import { Toast } from './components/Toast';
 import './index.css';
 
 declare global {
   interface Window {
     electronAPI: {
       sendToAI: (payload: any) => Promise<any>;
-      resizeWindow: (width: number, height: number) => void;
+      resizeWindow: (options: { width: number, height: number, center?: boolean }) => void;
       moveWindow: (x: number, y: number) => void;
       startDrag: (offset: { x: number; y: number }) => void;
       stopDrag: () => void;
+      getAutoStartStatus: () => Promise<boolean>;
+      toggleAutoStart: () => Promise<boolean>;
+      quitApp: () => void;
     };
   }
 }
@@ -24,41 +29,93 @@ interface Message {
 }
 
 export default function App() {
-  const [messages, setMessages] = useState<Message[]>([
-    {
-      id: '1',
-      role: 'assistant',
-      content: 'Good morning. I am Jarvis. How can I assist your workflow today?',
-    }
-  ]);
+  const [messages, setMessages] = useState<Message[]>([]);
   const [isTyping, setIsTyping] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
   const [isQuickLookOpen, setIsQuickLookOpen] = useState(false);
   const [quickLookContent, setQuickLookContent] = useState('');
+  const [isConfirmingClear, setIsConfirmingClear] = useState(false);
+  const [isAutoStartEnabled, setIsAutoStartEnabled] = useState(false);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [undoBuffer, setUndoBuffer] = useState<{ message: Message; index: number } | null>(null);
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+    const saved = localStorage.getItem('gengine-theme');
+    return (saved as 'light' | 'dark') || 'dark';
+  });
+
+  useEffect(() => {
+    localStorage.setItem('gengine-theme', theme);
+  }, [theme]);
+
+  useEffect(() => {
+    const fetchAutoStart = async () => {
+      const status = await window.electronAPI.getAutoStartStatus();
+      setIsAutoStartEnabled(status);
+    };
+    fetchAutoStart();
+  }, []);
 
   const toggleChat = (state: boolean) => {
     if (state) {
-      // MỞ CHAT: Resize window trước để có khung hình mới
-      window.electronAPI.resizeWindow(340, 500);
+      window.electronAPI.resizeWindow({ width: 600, height: 700 });
       setIsOpen(true);
     } else {
-      // TẮT CHAT: Đóng UI trước để chạy hiệu ứng biến mất (Exit Animation)
       setIsOpen(false);
       setIsQuickLookOpen(false);
-      // Đợi hiệu ứng kết thúc (~200ms) rồi mới thu nhỏ cửa sổ
       setTimeout(() => {
-        window.electronAPI.resizeWindow(120, 120);
+        window.electronAPI.resizeWindow({ width: 120, height: 120 });
       }, 250);
     }
   };
 
-  const handleSend = async (content: string) => {
-    if (!content.trim() || isTyping) return;
+  const deleteMessage = React.useCallback((id: string) => {
+    setMessages(prev => {
+      const index = prev.findIndex(m => m.id === id);
+      if (index === -1) return prev;
+      
+      const deletedMessage = prev[index];
+      setUndoBuffer({ message: deletedMessage, index });
+      return prev.filter(m => m.id !== id);
+    });
+    setToastMessage('Message deleted');
+  }, []);
+
+  const undoDelete = React.useCallback(() => {
+    if (!undoBuffer) return;
+
+    const { message, index } = undoBuffer;
+    setMessages(prev => {
+      const newMessages = [...prev];
+      newMessages.splice(index, 0, message);
+      return newMessages;
+    });
+    setUndoBuffer(null);
+    setToastMessage('Message restored');
+  }, [undoBuffer]);
+
+  const handleSend = React.useCallback(async (content: string, file?: any) => {
+    if ((!content.trim() && !file) || isTyping) return;
+
+    let userContent: any = content;
+    let displayContent = content;
+
+    if (file) {
+      if (file.type === 'image') {
+        userContent = [
+          { type: 'text', text: content || 'Analyze this image.' },
+          { type: 'image_url', image_url: { url: file.content } }
+        ];
+        displayContent = content ? `${content}\n\n[Image: ${file.name}]` : `[Image: ${file.name}]`;
+      } else {
+        userContent = `${content}\n\nFile: ${file.name}\n\`\`\`\n${file.content}\n\`\`\``;
+        displayContent = `${content}\n\n📄 **${file.name}**\n\`\`\`\n${file.content.slice(0, 500)}${file.content.length > 500 ? '...' : ''}\n\`\`\``;
+      }
+    }
 
     const userMessage: Message = {
       id: Date.now().toString(),
       role: 'user',
-      content,
+      content: displayContent,
     };
 
     setMessages(prev => [...prev, userMessage]);
@@ -67,54 +124,74 @@ export default function App() {
     try {
       const response = await window.electronAPI.sendToAI({
         messages: [
-          { role: 'system', content: 'You are JARVIS, a professional AI assistant with a minimalist aesthetic.' },
+          { role: 'system', content: 'You are GENGINE, a professional AI assistant. ALWAYS respond in Vietnamese.' },
           ...messages.map(m => ({ role: m.role, content: m.content })),
-          { role: 'user', content: userMessage.content }
+          { role: 'user', content: userContent }
         ]
       });
+
+      if (response.error) throw new Error(response.error);
 
       const assistantMessage: Message = {
         id: (Date.now() + 1).toString(),
         role: 'assistant',
-        content: response.error ? `ERR_CORE_DISCONNECT: ${response.error}` : response.choices[0].message.content,
+        content: response.choices[0].message.content,
       };
 
       setMessages(prev => [...prev, assistantMessage]);
-    } catch (err) {
-      setMessages(prev => [...prev, { id: 'err', role: 'assistant', content: 'CORE_TIMEOUT: System unavailable.' }]);
+    } catch (err: any) {
+      setMessages(prev => [...prev, { 
+        id: 'err', 
+        role: 'assistant', 
+        content: `ERR_CORE_DISCONNECT: ${err.message || 'System unavailable.'}` 
+      }]);
     } finally {
       setIsTyping(false);
     }
-  };
+  }, [isTyping, messages]);
 
-  const handleQuickLook = (content: string) => {
-    if (isQuickLookOpen && quickLookContent === content) {
-      setIsQuickLookOpen(false);
-      window.electronAPI.resizeWindow(340, 500);
-    } else {
-      setQuickLookContent(content);
-      setIsQuickLookOpen(true);
-      window.electronAPI.resizeWindow(900, 500);
-    }
+  const handleQuickLook = React.useCallback((content: string) => {
+    setQuickLookContent(content);
+    setIsQuickLookOpen(true);
+    window.electronAPI.resizeWindow({ width: 900, height: 750, center: true });
+  }, []);
+
+  const handleToggleAutoStart = async () => {
+    const newStatus = await window.electronAPI.toggleAutoStart();
+    setIsAutoStartEnabled(newStatus);
+    setToastMessage(newStatus ? 'Auto-start enabled' : 'Auto-start disabled');
   };
 
   const clearChat = () => {
-    setMessages([{
-      id: Date.now().toString(),
-      role: 'assistant',
-      content: 'System memory cleared. Ready for new input.',
-    }]);
+    setMessages([]);
+    setIsConfirmingClear(false);
+    setToastMessage('Chat history cleared');
   };
 
   return (
-    <div className="w-screen h-screen relative overflow-hidden bg-transparent">
-      <QuickLookSurface 
-        isOpen={isQuickLookOpen} 
-        content={quickLookContent} 
+    <div className={`w-screen h-screen relative overflow-hidden bg-transparent ${theme === 'light' ? 'theme-light' : 'theme-dark'}`}>
+      <QuickLookSurface
+        isOpen={isQuickLookOpen}
+        content={quickLookContent}
+        theme={theme}
         onClose={() => {
           setIsQuickLookOpen(false);
-          window.electronAPI.resizeWindow(340, 500);
-        }} 
+          window.electronAPI.resizeWindow({ width: 600, height: 700 });
+        }}
+      />
+
+      <ConfirmationModal
+        isOpen={isConfirmingClear}
+        onConfirm={clearChat}
+        onCancel={() => setIsConfirmingClear(false)}
+        title="Clear Memory?"
+        message="This will permanently delete all chat history. This action cannot be undone."
+      />
+
+      <Toast
+        message={toastMessage}
+        onUndo={undoDelete}
+        theme={theme}
       />
 
       <AnimatePresence>
@@ -126,7 +203,7 @@ export default function App() {
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.5, transition: { duration: 0.15 } }}
           >
-            <JarvisBall
+            <GEngineBall
               onClick={() => toggleChat(true)}
               isExpanded={false}
               isTyping={isTyping}
@@ -134,11 +211,21 @@ export default function App() {
           </motion.div>
         ) : (
           <motion.div
-            layout
             key="chat-container"
-            className={`fixed h-[500px] flex items-center justify-center p-4 z-50 ${isQuickLookOpen ? 'right-4 w-[340px]' : 'inset-0 w-[340px]'}`}
+            layout
+            className={`fixed inset-0 w-full h-full flex items-center justify-center p-4 transition-all duration-500`}
+            style={{ 
+              pointerEvents: isQuickLookOpen ? 'none' : 'auto',
+              opacity: isQuickLookOpen ? 0 : 1,
+              scale: isQuickLookOpen ? 0.9 : 1,
+              filter: isQuickLookOpen ? 'blur(10px)' : 'none'
+            }}
             initial={{ opacity: 0, scale: 0.95, y: 20 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
+            animate={{ 
+              opacity: isQuickLookOpen ? 0 : 1, 
+              scale: isQuickLookOpen ? 0.9 : 1,
+              y: 0 
+            }}
             exit={{ opacity: 0, scale: 0.95, y: 20, transition: { duration: 0.2 } }}
             transition={{
               type: "spring",
@@ -147,14 +234,24 @@ export default function App() {
               mass: 1
             }}
           >
-            <ChatInterface 
-              messages={messages}
-              isTyping={isTyping}
-              onSend={handleSend}
-              onClear={clearChat}
-              onCollapse={() => toggleChat(false)}
-              onQuickLook={handleQuickLook}
-            />
+            <div className="pointer-events-auto">
+              <ChatInterface
+                messages={messages}
+                isTyping={isTyping}
+                theme={theme}
+                onSetTheme={setTheme}
+                onSend={handleSend}
+                onSendWithFile={handleSend}
+                onToast={setToastMessage}
+                onQuit={() => window.electronAPI.quitApp()}
+                autoStart={isAutoStartEnabled}
+                onToggleAutoStart={handleToggleAutoStart}
+                onClear={() => setIsConfirmingClear(true)}
+                onDeleteMessage={deleteMessage}
+                onCollapse={() => toggleChat(false)}
+                onQuickLook={handleQuickLook}
+              />
+            </div>
           </motion.div>
         )}
       </AnimatePresence>

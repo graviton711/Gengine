@@ -1,16 +1,40 @@
 {
-  "name": "jarvis-fluent",
+  "name": "gengine-fluent",
   "version": "1.0.0",
   "description": "Minimalist macOS-style AI Assistant",
   "type": "module",
   "main": "dist/main.cjs",
   "scripts": {
     "dev": "vite",
-    "build": "npm run build:main && vite build",
+    "build": "vite build && npm run build:main",
     "build:main": "esbuild src/main.ts --bundle --platform=node --outfile=dist/main.cjs --external:electron && esbuild src/preload.ts --bundle --platform=node --outfile=dist/preload.cjs --external:electron",
     "preview": "vite preview",
     "electron": "wait-on tcp:5173 && npm run build:main && electron .",
-    "start": "concurrently \"npm run dev\" \"npm run electron\""
+    "start": "concurrently \"npm run dev\" \"npm run electron\"",
+    "dist": "npm run build && electron-builder"
+  },
+  "build": {
+    "appId": "com.gengine.fluent",
+    "productName": "GEngine",
+    "directories": {
+      "output": "dist-app"
+    },
+    "files": [
+      "dist/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "GEngine"
+    }
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.0.0",
@@ -19,6 +43,7 @@
     "@vitejs/plugin-react": "^4.2.0",
     "concurrently": "^8.2.2",
     "electron": "^30.0.0",
+    "electron-builder": "^26.8.1",
     "esbuild": "^0.27.5",
     "tailwindcss": "4.0.0",
     "typescript": "^5.2.2",

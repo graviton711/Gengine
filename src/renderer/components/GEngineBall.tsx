@@ -1,28 +1,40 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { motion, useAnimation, useMotionValue, useSpring } from 'framer-motion';
 
-interface JarvisBallProps {
+interface GEngineBallProps {
   onClick: () => void;
   isExpanded: boolean;
   isTyping: boolean;
 }
 
-export const JarvisBall: React.FC<JarvisBallProps> = ({ onClick, isExpanded, isTyping }) => {
+export const GEngineBall: React.FC<GEngineBallProps> = ({ onClick, isExpanded, isTyping }) => {
   const eyeControls = useAnimation();
 
-  // Random eye movement logic
+  // Random eye movement logic with proper cleanup
   useEffect(() => {
+    let isActive = true;
     const moveEyes = async () => {
-      while (true) {
-        await eyeControls.start({
-          x: Math.random() * 12 - 6,
-          y: Math.random() * 8 - 4,
-          transition: { duration: 0.8 + Math.random() * 1.5, ease: "easeInOut" }
-        });
-        await new Promise(resolve => setTimeout(resolve, 500 + Math.random() * 1000));
+      while (isActive) {
+        try {
+          await eyeControls.start({
+            x: Math.random() * 12 - 6,
+            y: Math.random() * 8 - 4,
+            transition: { duration: 0.8 + Math.random() * 1.5, ease: "easeInOut" }
+          });
+          if (isActive) {
+            await new Promise(resolve => setTimeout(resolve, 500 + Math.random() * 1000));
+          }
+        } catch (e) {
+          // Animation cancelled on unmount
+          break;
+        }
       }
     };
     moveEyes();
+    return () => {
+      isActive = false;
+      eyeControls.stop();
+    };
   }, [eyeControls]);
 
   // Physics for Liquid Sloshing
@@ -87,6 +99,7 @@ export const JarvisBall: React.FC<JarvisBallProps> = ({ onClick, isExpanded, isT
         exit: { type: "tween", ease: "easeOut", duration: 0.2 }
       }}
       className="w-[120px] h-[120px] cursor-pointer relative z-50 flex items-center justify-center select-none"
+      aria-label="GEngine Assistant"
     >
       {/* SVG Filter Definition - Expanded Area */}
       <svg className="hidden">
@@ -106,7 +119,7 @@ export const JarvisBall: React.FC<JarvisBallProps> = ({ onClick, isExpanded, isT
       >
         {/* Mercury Liquid Core - Reactive Particles */}
         <motion.div 
-          layoutId="jarvis-core"
+          layoutId="gengine-core"
           className="goo-container flex items-center justify-center pointer-events-none"
         >
           <motion.div
@@ -157,11 +170,11 @@ export const JarvisBall: React.FC<JarvisBallProps> = ({ onClick, isExpanded, isT
           {/* Shared Sentient Eyes */}
           <div className="relative z-20 flex gap-2.5 opacity-80">
             <motion.div 
-               layoutId="jarvis-eyes"
+               layoutId="gengine-eyes"
                className="w-1.5 h-1.5 bg-white rounded-full shadow-[0_0_8px_rgba(255,255,255,0.9)]" 
             />
             <motion.div 
-               layoutId="jarvis-eyes-2"
+               layoutId="gengine-eyes-2"
                className="w-1.5 h-1.5 bg-white rounded-full shadow-[0_0_8px_rgba(255,255,255,0.9)]" 
             />
           </div>

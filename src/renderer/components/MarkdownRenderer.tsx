@@ -4,14 +4,15 @@ import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
 import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
-import { vscDarkPlus } from 'react-syntax-highlighter/dist/esm/styles/prism';
+import { vscDarkPlus, prism } from 'react-syntax-highlighter/dist/esm/styles/prism';
 
 interface MarkdownRendererProps {
   content: string;
   className?: string;
+  theme?: 'light' | 'dark';
 }
 
-export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({ content, className = '' }) => {
+export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({ content, className = '', theme = 'dark' }) => {
   return (
     <div className={`markdown-content ${className}`}>
       <ReactMarkdown
@@ -27,16 +28,16 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({ content, cla
               </div>
               <SyntaxHighlighter
                 {...props}
-                style={vscDarkPlus}
+                style={theme === 'light' ? prism : vscDarkPlus}
                 language={match[1]}
                 PreTag="div"
-                className="rounded-lg !bg-black/40 !p-4 border border-white/5 text-[12px] font-mono"
+                className={`rounded-lg !p-4 border text-[12px] font-mono ${theme === 'light' ? '!bg-black/[0.03] border-black/5' : '!bg-black/40 border-white/5'}`}
               >
                 {String(children).replace(/\n$/, '')}
               </SyntaxHighlighter>
             </div>
           ) : (
-            <code {...props} className="bg-white/10 rounded px-1.5 py-0.5 font-mono text-blue-300">
+            <code {...props} className="bg-neural-cyan/10 rounded px-1.5 py-0.5 font-mono text-neural-cyan">
               {children}
             </code>
           );
@@ -45,18 +46,18 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({ content, cla
         a: ({ node, ...props }) => <a {...props} className="text-blue-400 hover:text-blue-300 underline underline-offset-4 transition-colors" target="_blank" rel="noopener noreferrer" />,
         
         // Table styling
-        table: ({ node, ...props }) => <div className="overflow-x-auto my-4"><table {...props} className="w-full border-collapse border border-white/10 text-[11px]" /></div>,
-        th: ({ node, ...props }) => <th {...props} className="border border-white/10 p-2 bg-white/5 font-semibold text-left" />,
-        td: ({ node, ...props }) => <td {...props} className="border border-white/10 p-2" />,
+        table: ({ node, ...props }) => <div className="overflow-x-auto my-4"><table {...props} className="w-full border-collapse border text-[11px]" style={{ borderColor: 'var(--header-border)' }} /></div>,
+        th: ({ node, ...props }) => <th {...props} className="p-2 font-semibold text-left border" style={{ borderColor: 'var(--header-border)', backgroundColor: 'var(--bubble-gengine-bg)' }} />,
+        td: ({ node, ...props }) => <td {...props} className="p-2 border" style={{ borderColor: 'var(--header-border)' }} />,
         
         // Typography
-        h1: ({ node, ...props }) => <h1 {...props} className="text-lg font-bold mt-6 mb-2 text-white/90" />,
-        h2: ({ node, ...props }) => <h2 {...props} className="text-base font-bold mt-5 mb-2 text-white/90" />,
-        h3: ({ node, ...props }) => <h3 {...props} className="text-sm font-bold mt-4 mb-1 text-white/90" />,
-        p: ({ node, ...props }) => <p {...props} className="mb-3 last:mb-0 leading-relaxed" />,
-        ul: ({ node, ...props }) => <ul {...props} className="list-disc list-inside mb-3 space-y-1" />,
-        ol: ({ node, ...props }) => <ol {...props} className="list-decimal list-inside mb-3 space-y-1" />,
-        blockquote: ({ node, ...props }) => <blockquote {...props} className="border-l-2 border-blue-500/50 pl-4 my-4 italic text-white/60 bg-white/5 py-2 rounded-r" />,
+        h1: ({ node, ...props }) => <h1 {...props} className="text-xl font-extrabold mt-8 mb-4 tracking-tight" />,
+        h2: ({ node, ...props }) => <h2 {...props} className="text-lg font-bold mt-7 mb-3 tracking-tight" />,
+        h3: ({ node, ...props }) => <h3 {...props} className="text-base font-bold mt-6 mb-2 tracking-tight" />,
+        p: ({ node, ...props }) => <p {...props} className="mb-5 last:mb-0 leading-[1.8] opacity-80" />,
+        ul: ({ node, ...props }) => <ul {...props} className="list-disc list-inside mb-5 space-y-2 opacity-80" />,
+        ol: ({ node, ...props }) => <ol {...props} className="list-decimal list-inside mb-5 space-y-2 opacity-80" />,
+        blockquote: ({ node, ...props }) => <blockquote {...props} className="border-l-4 border-neural-cyan/30 pl-6 my-8 italic py-1 opacity-70 quote-text" />,
       }}
     >
       {content}

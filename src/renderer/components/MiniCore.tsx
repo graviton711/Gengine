@@ -27,7 +27,7 @@ export const MiniCore: React.FC<MiniCoreProps> = ({ size = 32, isThinking = fals
       
       {/* Liquid Core */}
       <motion.div 
-        layoutId="jarvis-core"
+        layoutId="gengine-core"
         style={{ filter: "url(#mini-goo)" }} 
         className="absolute inset-0 flex items-center justify-center scale-90"
       >
@@ -53,13 +53,13 @@ export const MiniCore: React.FC<MiniCoreProps> = ({ size = 32, isThinking = fals
         {/* Shared Eyes within the Core */}
         <div className="relative z-10 flex gap-0.5 opacity-100">
             <motion.div 
-                layoutId="jarvis-eyes"
+                layoutId="gengine-eyes"
                 animate={isThinking ? { scaleY: [1, 0.1, 1] } : {}}
                 transition={{ repeat: Infinity, duration: 3, delay: Math.random() }}
                 className="w-1 h-1 bg-white rounded-full shadow-[0_0_4px_white]" 
             />
             <motion.div 
-                layoutId="jarvis-eyes-2"
+                layoutId="gengine-eyes-2"
                 animate={isThinking ? { scaleY: [1, 0.1, 1] } : {}}
                 transition={{ repeat: Infinity, duration: 3, delay: Math.random() }}
                 className="w-1 h-1 bg-white rounded-full shadow-[0_0_4px_white]" 

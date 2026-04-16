@@ -1,14 +1,20 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import {
-  Send,
-  Plus,
-  Trash2,
+import { 
+  Send, 
+  Plus, 
+  Trash2, 
   User,
   Zap,
   ChevronDown,
   Eye,
-  Copy,
+  Sun,
+  Moon,
+  X,
+  FileText,
+  Image as ImageIcon,
+  MoreVertical,
+  LogOut,
   Check
 } from 'lucide-react';
 import { MiniCore } from './MiniCore';
@@ -20,13 +26,93 @@ interface Message {
   content: string;
 }
 
+interface ChatMessageProps {
+  msg: Message;
+  index: number;
+  onDeleteMessage: (id: string) => void;
+  onQuickLook: (content: string) => void;
+  theme: 'light' | 'dark';
+}
+
+const ChatMessage = React.memo(({ msg, index, onDeleteMessage, onQuickLook, theme }: ChatMessageProps) => {
+  return (
+    <motion.div
+      layout
+      key={msg.id}
+      initial={{ opacity: 0, y: 10, scale: 0.98 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      exit={{
+        opacity: 0,
+        scale: 0.9,
+        x: msg.role === 'user' ? 20 : -20,
+        transition: { duration: 0.2 }
+      }}
+      transition={{
+        type: "spring",
+        damping: 20,
+        stiffness: 120,
+        delay: index === 0 ? 0 : index * 0.05 // Adjusted delay logic for memoized component
+      }}
+      className={`flex gap-2.5 items-start group ${msg.role === 'user' ? 'flex-row-reverse' : ''}`}
+    >
+      <div className="shrink-0 mt-0.5">
+          {msg.role === 'user' ? (
+            <div className="h-5 w-5 rounded-full bg-white/10 flex items-center justify-center border border-white/20 text-white/40">
+              <User size={10} />
+            </div>
+          ) : (
+            <MiniCore size={18} isThinking={false} />
+          )}
+      </div>
+
+      <div className={`flex flex-col max-w-[85%] ${msg.role === 'user' ? 'items-end' : 'items-start'} relative`}>
+          <div className={`px-4 py-2 text-[12px] leading-relaxed relative group/bubble ${msg.role === 'user' ? 'message-bubble-user' : 'message-bubble-gengine'}`}>
+            <MarkdownRenderer content={msg.content} theme={theme} />
+
+          <div className={`absolute top-0 ${msg.role === 'user' ? '-left-8' : '-right-8'} flex flex-col gap-1.5 opacity-0 group-hover/bubble:opacity-100 transition-all`}>
+            <button
+              onClick={() => onDeleteMessage(msg.id)}
+              className="p-1.5 rounded-full bg-red-500/20 hover:bg-red-500/40 text-red-400 hover:text-red-300 transition-all cursor-pointer"
+              title="Delete message"
+              aria-label="Delete message"
+            >
+              <Trash2 size={12} />
+            </button>
+
+            {msg.role === 'assistant' && msg.content.length > 50 && (
+              <button
+                onClick={() => onQuickLook(msg.content)}
+                className="p-1.5 rounded-full bg-white/5 hover:bg-white/10 text-white/20 hover:text-white/60 transition-all cursor-pointer"
+                title="Quick Look"
+                aria-label="Quick Look"
+              >
+                <Eye size={12} />
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    </motion.div>
+  );
+});
+
+ChatMessage.displayName = 'ChatMessage';
+
 interface ChatInterfaceProps {
   messages: Message[];
   isTyping: boolean;
   onSend: (message: string) => void;
   onClear: () => void;
+  onDeleteMessage: (id: string) => void;
   onCollapse: () => void;
   onQuickLook: (content: string) => void;
+  theme: 'light' | 'dark';
+  onSetTheme: (theme: 'light' | 'dark') => void;
+  onSendWithFile?: (message: string, file: any) => void;
+  onToast?: (message: string) => void;
+  onQuit?: () => void;
+  autoStart?: boolean;
+  onToggleAutoStart?: () => void;
 }
 
 export const ChatInterface: React.FC<ChatInterfaceProps> = ({
@@ -34,41 +120,133 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({
   isTyping,
   onSend,
   onClear,
+  onDeleteMessage,
   onCollapse,
-  onQuickLook
+  onQuickLook,
+  theme,
+  onSetTheme,
+  onSendWithFile,
+  onToast,
+  onQuit,
+  autoStart,
+  onToggleAutoStart
 }) => {
   const [input, setInput] = useState('');
+  const [isFocused, setIsFocused] = useState(false);
+  const [selectedFile, setSelectedFile] = useState<any>(null);
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    if (scrollRef.current) {
-      scrollRef.current.scrollTo({
-        top: scrollRef.current.scrollHeight,
-        behavior: 'smooth'
-      });
-    }
-  }, [messages, isTyping]);
-
-  useEffect(() => {
-    if (textareaRef.current) {
-      textareaRef.current.style.height = 'auto';
-      textareaRef.current.style.height = `${textareaRef.current.scrollHeight}px`;
-    }
-  }, [input]);
-
-  const handleSend = () => {
-    if (input.trim()) {
-      onSend(input);
+  const handleSend = React.useCallback(() => {
+    if (input.trim() || selectedFile) {
+      if (onSendWithFile) {
+        onSendWithFile(input, selectedFile);
+      } else {
+        onSend(input);
+      }
       setInput('');
+      setSelectedFile(null);
+    }
+  }, [input, selectedFile, onSend, onSendWithFile]);
+
+  const memoizedOnDelete = React.useCallback((id: string) => {
+    onDeleteMessage(id);
+  }, [onDeleteMessage]);
+
+  const memoizedOnQuickLook = React.useCallback((content: string) => {
+    onQuickLook(content);
+  }, [onQuickLook]);
+
+  useEffect(() => {
+    const container = scrollRef.current;
+    if (container) {
+      const isAtBottom = container.scrollHeight - container.scrollTop <= container.clientHeight + 100;
+      if (isAtBottom || messages.length <= 1) {
+        requestAnimationFrame(() => {
+          container.scrollTo({
+            top: container.scrollHeight,
+            behavior: 'smooth'
+          });
+        });
+      }
+    }
+  }, [messages.length, isTyping]);
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (isMenuOpen) {
+          setIsMenuOpen(false);
+        } else {
+          onCollapse();
+        }
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isMenuOpen, onCollapse]);
+
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      const target = event.target as Node;
+      if (
+        isMenuOpen &&
+        !menuRef.current?.contains(target)
+      ) {
+        setIsMenuOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, [isMenuOpen]);
+
+  const toggleMenu = React.useCallback(() => {
+    setIsMenuOpen(prev => !prev);
+  }, []);
+
+  const handleFileSelect = async () => {
+    try {
+      const file = await (window as any).electronAPI.selectFile();
+      if (file) {
+        if (file.error) {
+          if (onToast) onToast(file.error);
+          return;
+        }
+        setSelectedFile(file);
+      }
+    } catch (err) {
+      console.error('File selection error:', err);
     }
   };
 
-  const copyToClipboard = async (text: string, id: string) => {
-    await navigator.clipboard.writeText(text);
-    setCopiedId(id);
-    setTimeout(() => setCopiedId(null), 2000);
+  const handlePaste = async (e: React.ClipboardEvent) => {
+    const items = e.clipboardData.items;
+    for (let i = 0; i < items.length; i++) {
+      if (items[i].type.indexOf('image') !== -1) {
+        const file = items[i].getAsFile();
+        if (file) {
+          // Senior Logic: Check file size (limit 1MB)
+          if (file.size > 1 * 1024 * 1024) {
+            if (onToast) onToast('Hình ảnh quá lớn (Giới hạn 1MB)');
+            return;
+          }
+
+          const reader = new FileReader();
+          reader.onload = (event) => {
+            const content = event.target?.result as string;
+            setSelectedFile({
+              name: `pasted-image-${Date.now()}.png`,
+              path: '',
+              type: 'image',
+              content: content
+            });
+          };
+          reader.readAsDataURL(file);
+          break;
+        }
+      }
+    }
   };
 
   return (
@@ -83,200 +261,271 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({
         mass: 1,
         exit: { type: "tween", ease: [0.32, 0, 0.67, 0], duration: 0.2 }
       }}
-      className="premium-glass w-[320px] h-[480px] rounded-[16px] flex flex-col overflow-hidden relative"
+      className="premium-glass w-[320px] h-[480px] rounded-[24px] flex flex-col relative !overflow-visible"
     >
-      {/* Animated Aurora Background */}
-      <div className="aurora-bg" />
+      {/* Animated Aurora Background - Clipped specifically */}
+      <div className="absolute inset-0 rounded-[24px] overflow-hidden pointer-events-none z-0">
+        <div className="aurora-bg" />
+      </div>
 
-      {/* Content Wrapper */}
+      {/* 1. Header Area - Outside overflow-hidden for Menu Pop-out */}
+      <div
+        className="h-[50px] flex items-center justify-between px-4 shrink-0 cursor-move border-b border-white/[0.05] rounded-t-[24px] z-[101] relative"
+        style={{ WebkitAppRegion: 'drag' } as any}
+      >
+        <div className="flex items-center gap-2">
+          <MiniCore size={24} isThinking={isTyping} />
+          <motion.div
+            initial={{ opacity: 0, x: -5 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ delay: 0.2, duration: 0.3 }}
+            className="flex flex-col"
+          >
+            <span className="text-[12px] font-bold tracking-tight leading-none mb-0.5" style={{ color: 'var(--text-main)' }}>GEngine</span>
+            <div className="flex items-center gap-1 opacity-50">
+                <div className={`w-1 h-1 rounded-full ${isTyping ? 'bg-neural-cyan animate-pulse' : 'bg-emerald-500'}`} />
+                <span className="text-[8px] font-bold uppercase tracking-widest" style={{ color: 'var(--text-main)' }}>
+                    {isTyping ? 'Syncing' : 'Active'}
+                </span>
+            </div>
+          </motion.div>
+        </div>
+
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ delay: 0.3 }}
+          className="flex items-center gap-2"
+          style={{ WebkitAppRegion: 'no-drag' } as any}
+        >
+          <button 
+            onClick={() => onSetTheme(theme === 'light' ? 'dark' : 'light')} 
+            className="figma-btn-ghost p-2 rounded-xl" 
+            title={theme === 'light' ? 'Switch to Dark Mode' : 'Switch to Light Mode'}
+            aria-label={theme === 'light' ? 'Switch to Dark Mode' : 'Switch to Light Mode'}
+          >
+            {theme === 'light' ? <Moon size={16} /> : <Sun size={16} />}
+          </button>
+
+          <div className="relative w-8 h-8 flex-shrink-0" ref={menuRef}>
+            <button
+              onClick={toggleMenu}
+              className={`figma-btn-ghost w-full h-full flex items-center justify-center p-1.5 rounded-xl transition-all ${isMenuOpen ? 'bg-white/10' : ''}`}
+              title="More Options"
+              aria-label="Open menu"
+            >
+              <MoreVertical size={16} />
+            </button>
+
+            <AnimatePresence>
+              {isMenuOpen && (
+                <motion.div
+                  initial={{ opacity: 0, y: 5, scale: 0.95 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: 3, scale: 0.95 }}
+                  className="absolute top-full right-0 mt-2 w-48 min-w-[192px] premium-glass border border-white/20 rounded-xl z-[999] shadow-[0_15px_35px_rgba(0,0,0,0.5)] backdrop-blur-3xl pt-1.5 pb-1.5"
+                  style={{
+                    backgroundColor: 'rgba(15, 23, 42, 0.98)',
+                    transformOrigin: 'top right'
+                  }}
+                >
+                  <button
+                    onClick={() => {
+                      onClear();
+                      setIsMenuOpen(false);
+                    }}
+                    className="w-full flex items-center gap-2.5 px-4 py-2 text-[10.5px] font-medium hover:bg-white/10 transition-colors text-left rounded-t-xl whitespace-nowrap"
+                    style={{ color: 'var(--text-main)' }}
+                  >
+                    <Trash2 size={13} className="text-red-400" />
+                    <span>Clear Memory</span>
+                  </button>
+
+                  <div className="h-[1px] bg-white/10 mx-2" />
+
+                  <button
+                    onClick={() => {
+                      if (onToggleAutoStart) onToggleAutoStart();
+                    }}
+                    className="w-full flex items-center justify-between px-4 py-2 text-[10.5px] font-medium hover:bg-white/10 transition-colors text-left"
+                    style={{ color: 'var(--text-main)' }}
+                  >
+                    <span className="flex items-center gap-2.5 whitespace-nowrap">
+                      <div
+                        className={`w-3.5 h-3.5 rounded border-2 transition-all flex items-center justify-center shrink-0 ${
+                          autoStart
+                            ? 'bg-blue-500 border-blue-500'
+                            : 'border-white/30 bg-white/5'
+                        }`}
+                      >
+                        {autoStart && <Check size={7} className="text-white" strokeWidth={6} />}
+                      </div>
+                      <span className="leading-none text-[10.5px]">Start with Windows</span>
+                    </span>
+                  </button>
+
+                  <div className="h-[1px] bg-white/10 mx-2" />
+
+                  <button
+                    onClick={() => {
+                        if (onQuit) onQuit();
+                        setIsMenuOpen(false);
+                    }}
+                    className="w-full flex items-center gap-2.5 px-4 py-2 text-[10.5px] font-medium hover:bg-red-500/20 transition-colors text-left rounded-b-xl whitespace-nowrap"
+                    style={{ color: 'var(--text-main)' }}
+                  >
+                    <LogOut size={13} className="text-orange-400" />
+                    <span>Shut Down</span>
+                  </button>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+
+          <div className="w-[1px] h-4 bg-white/10 mx-1" />
+          <button 
+            onClick={onCollapse} 
+            className="bg-white/10 hover:bg-white/20 p-2 rounded-xl transition-all" 
+            style={{ color: 'var(--text-main)' }}
+            aria-label="Collapse Chat"
+          >
+              <ChevronDown size={20} />
+          </button>
+        </motion.div>
+      </div>
+
+      {/* 2. Main Chat Area - Overflow Hidden specifically here */}
       <motion.div
-        className="flex-1 flex flex-col overflow-hidden relative"
+        className="flex-1 flex flex-col overflow-hidden relative rounded-b-[24px]"
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         transition={{ delay: 0.1, duration: 0.4, ease: "easeOut" }}
       >
-          {/* Ultra-Slim Header */}
-          <div
-            className="h-[44px] flex items-center justify-between px-4 shrink-0 cursor-move border-b border-white/[0.05]"
-            style={{ WebkitAppRegion: 'drag' } as any}
+          <div 
+            ref={scrollRef}
+            className="flex-1 overflow-y-auto p-4 space-y-4 scroll-smooth scrollbar-hide"
           >
-            <div className="flex items-center gap-2">
-              <MiniCore size={24} isThinking={isTyping} />
-              <motion.div
-                initial={{ opacity: 0, x: -5 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: 0.2, duration: 0.3 }}
-                className="flex flex-col"
-              >
-                <span className="text-[12px] font-bold text-white tracking-tight leading-none mb-0.5">Jarvis</span>
-                <div className="flex items-center gap-1 opacity-50">
-                    <div className={`w-1 h-1 rounded-full ${isTyping ? 'bg-neural-cyan animate-pulse' : 'bg-emerald-500'}`} />
-                    <span className="text-[8px] text-white font-bold uppercase tracking-widest">
-                        {isTyping ? 'Syncing' : 'Active'}
-                    </span>
-                </div>
-              </motion.div>
-            </div>
-
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ delay: 0.3 }}
-              className="flex items-center gap-2"
-              style={{ WebkitAppRegion: 'no-drag' } as any}
-            >
-                <button onClick={onClear} className="figma-btn-ghost p-2 rounded-xl" title="Clear Memory">
-                  <Trash2 size={16} />
-                </button>
-                <div className="w-[1px] h-4 bg-white/10 mx-1" />
-                <button onClick={onCollapse} className="bg-white/10 hover:bg-white/20 p-2 rounded-xl transition-all text-white">
-                   <ChevronDown size={20} />
-                </button>
-            </motion.div>
+            <AnimatePresence mode="popLayout">
+              {messages.length === 0 ? (
+                <motion.div
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  className="h-full flex flex-col items-center justify-center text-center opacity-20"
+                >
+                  <MiniCore size={40} isThinking={true} />
+                  <p className="mt-3 text-[9px] font-bold uppercase tracking-[0.2em]" style={{ color: 'var(--text-main)' }}>Neural Link</p>
+                </motion.div>
+              ) : (
+                messages.map((msg, index) => (
+                    <ChatMessage
+                      key={msg.id}
+                      msg={msg}
+                      index={index}
+                      onDeleteMessage={memoizedOnDelete}
+                      onQuickLook={memoizedOnQuickLook}
+                      theme={theme}
+                    />
+                ))
+              )}
+              
+              {isTyping && (
+                <motion.div
+                    layout
+                    initial={{ opacity: 0, x: -10 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    exit={{ opacity: 0, x: 10, transition: { duration: 0.2 } }}
+                    className="flex gap-4 items-center pl-1"
+                >
+                    <div className="flex gap-1.5">
+                        <motion.div animate={{ opacity: [0.3, 1, 0.3] }} transition={{ repeat: Infinity, duration: 1 }} className="w-1.5 h-1.5 bg-neural-cyan rounded-full" />
+                        <motion.div animate={{ opacity: [0.3, 1, 0.3] }} transition={{ repeat: Infinity, duration: 1, delay: 0.2 }} className="w-1.5 h-1.5 bg-neural-vibrant rounded-full" />
+                        <motion.div animate={{ opacity: [0.3, 1, 0.3] }} transition={{ repeat: Infinity, duration: 1, delay: 0.4 }} className="w-1.5 h-1.5 bg-white rounded-full" />
+                    </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
           </div>
 
-          {/* Message Area */}
-          <div className="flex-1 flex flex-col overflow-hidden">
-              <div 
-                ref={scrollRef}
-                className="flex-1 overflow-y-auto p-4 space-y-4 scroll-smooth scrollbar-hide"
-              >
-                <AnimatePresence mode="popLayout">
-                  {messages.length === 0 ? (
-                    <motion.div
-                      initial={{ opacity: 0 }}
-                      animate={{ opacity: 1 }}
-                      className="h-full flex flex-col items-center justify-center text-center px-6"
-                    >
-                      <MiniCore size={40} isThinking={true} />
-                      <p className="mt-3 text-[10px] font-bold text-white uppercase tracking-[0.2em] opacity-40">Neural Link Established</p>
-
-                      <div className="grid grid-cols-2 gap-2 mt-6 w-full max-w-[240px]">
-                        {[
-                          { label: 'Optimize Workflow', prompt: 'How can I optimize my daily workflow?' },
-                          { label: 'Analyze Code', prompt: 'Can you help me analyze some code?' },
-                          { label: 'Quick Summary', prompt: 'Give me a quick summary of the latest AI trends.' },
-                          { label: 'System Check', prompt: 'Run a system diagnostic check.' },
-                        ].map((suggestion, i) => (
-                          <button
-                            key={i}
-                            onClick={() => { setInput(suggestion.prompt); }}
-                            className="p-2 text-[9px] text-white/40 hover:text-white/80 bg-white/[0.03] border border-white/5 rounded-lg transition-all hover:bg-white/[0.07] hover:border-white/10 text-center"
-                          >
-                            {suggestion.label}
-                          </button>
-                        ))}
-                      </div>
-                    </motion.div>
-                  ) : (
-                    messages.map((msg, index) => (
-                        <motion.div
-                          layout
-                          key={msg.id}
-                          initial={{ opacity: 0, y: 10, scale: 0.98 }}
-                          animate={{ opacity: 1, y: 0, scale: 1 }}
-                          transition={{
-                            type: "spring",
-                            damping: 20,
-                            stiffness: 120,
-                            delay: index === messages.length - 1 ? 0 : index * 0.05
-                          }}
-                          className={`flex gap-2.5 items-start ${msg.role === 'user' ? 'flex-row-reverse' : ''}`}
-                        >
-                          <div className="shrink-0 mt-0.5">
-                            {msg.role === 'user' ? (
-                              <div className="h-5 w-5 rounded-full bg-white/10 flex items-center justify-center border border-white/20 text-white/40">
-                                 <User size={10} />
-                              </div>
-                            ) : (
-                              <MiniCore size={18} isThinking={isTyping && index === messages.length - 1} />
-                            )}
-                          </div>
-                          
-                          <div className={`flex flex-col max-w-[85%] ${msg.role === 'user' ? 'items-end' : 'items-start'}`}>
-                            <div className={`px-4 py-2 text-[12px] leading-relaxed relative group ${msg.role === 'user' ? 'message-bubble-user' : 'message-bubble-jarvis'}`}>
-                              <MarkdownRenderer content={msg.content} />
-
-                              {msg.role === 'assistant' && (
-                                <div className="absolute -right-10 top-0 flex flex-col gap-1 opacity-0 group-hover:opacity-100 transition-all duration-200">
-                                  <button
-                                    onClick={() => copyToClipboard(msg.content, msg.id)}
-                                    className="p-1.5 rounded-full bg-white/5 hover:bg-white/10 text-white/20 hover:text-white/60 transition-all cursor-pointer"
-                                    title="Copy"
-                                  >
-                                    {copiedId === msg.id ? <Check size={12} className="text-emerald-400" /> : <Copy size={12} />}
-                                  </button>
-                                  {msg.content.length > 50 && (
-                                    <button
-                                      onClick={() => onQuickLook(msg.content)}
-                                      className="p-1.5 rounded-full bg-white/5 hover:bg-white/10 text-white/20 hover:text-white/60 transition-all cursor-pointer"
-                                      title="Quick Look"
-                                    >
-                                      <Eye size={12} />
-                                    </button>
-                                  )}
-                                </div>
-                              )}
-                            </div>
-                          </div>
-                        </motion.div>
-                    ))
-                  )}
-                  
-                  {isTyping && (
-                    <motion.div
-                        layout
-                        initial={{ opacity: 0, x: -10 }}
-                        animate={{ opacity: 1, x: 0 }}
-                        className="flex gap-4 items-center pl-1"
-                    >
-                        <div className="flex gap-1.5">
-                            <motion.div animate={{ opacity: [0.3, 1, 0.3] }} transition={{ repeat: Infinity, duration: 1 }} className="w-1.5 h-1.5 bg-neural-cyan rounded-full" />
-                            <motion.div animate={{ opacity: [0.3, 1, 0.3] }} transition={{ repeat: Infinity, duration: 1, delay: 0.2 }} className="w-1.5 h-1.5 bg-neural-vibrant rounded-full" />
-                            <motion.div animate={{ opacity: [0.3, 1, 0.3] }} transition={{ repeat: Infinity, duration: 1, delay: 0.4 }} className="w-1.5 h-1.5 bg-white rounded-full" />
-                        </div>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </div>
-
-              {/* Ultra-Slim Input Area */}
-              <div className="px-4 pb-3 pt-0.5">
-                <div className="neural-input-container group focus-within:ring-1 ring-white/10 transition-all duration-300">
-                  <div className="flex items-end gap-2 px-2.5 py-2">
-                    <button className="text-white/20 hover:text-neural-cyan transition-colors mb-1">
-                        <Plus size={16} />
-                    </button>
-                    <textarea
-                      ref={textareaRef}
-                      rows={1}
-                      value={input}
-                      onChange={(e) => setInput(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' && !e.shiftKey) {
-                          e.preventDefault();
-                          handleSend();
-                        }
-                      }}
-                      placeholder="Sync..."
-                      className="bg-transparent border-none outline-none flex-1 text-[12px] py-1 text-white placeholder:text-white/20 resize-none max-h-[120px] scrollbar-hide"
-                    />
-                    <motion.button
-                      whileHover={{ scale: 1.05 }}
-                      whileTap={{ scale: 0.95 }}
-                      onClick={handleSend}
-                      disabled={!input.trim()}
-                      className="figma-btn-primary h-7 w-7 flex items-center justify-center rounded-[6px] disabled:opacity-20 transition-all shadow-lg mb-1"
-                    >
-                      <Send size={14} />
-                    </motion.button>
+          {/* Ultra-Slim Input Area */}
+          <div className="px-4 pb-3 pt-0.5">
+            <AnimatePresence>
+              {selectedFile && (
+                <motion.div
+                  initial={{ opacity: 0, y: 10, scale: 0.95 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: 5, scale: 0.95 }}
+                  className="mb-2 p-2 rounded-xl flex items-center gap-3 border"
+                  style={{ 
+                    backgroundColor: 'var(--bubble-gengine-bg)', 
+                    borderColor: 'var(--glass-border)',
+                    color: 'var(--text-main)' 
+                  }}
+                >
+                  <div className="w-8 h-8 rounded-lg bg-neural-cyan/10 flex items-center justify-center text-neural-cyan">
+                    {selectedFile.type === 'image' ? <ImageIcon size={16} /> : <FileText size={16} />}
                   </div>
-                </div>
-                <div className="mt-2.5 flex items-center justify-center gap-3 text-[8px] font-bold text-white/10 uppercase tracking-widest leading-none">
-                   <span>Quantum Link</span>
-                   <span>v3.1</span>
-                </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-[10px] font-bold truncate">{selectedFile.name}</p>
+                    <p className="text-[8px] opacity-40 uppercase tracking-tighter">{selectedFile.type}</p>
+                  </div>
+                  <button 
+                    onClick={() => setSelectedFile(null)}
+                    className="p-1.5 rounded-full hover:bg-white/10 opacity-40 hover:opacity-100 transition-all"
+                    aria-label="Remove attached file"
+                  >
+                    <X size={14} />
+                  </button>
+                </motion.div>
+              )}
+            </AnimatePresence>
+
+            <motion.div
+              animate={{ 
+                borderColor: isFocused ? 'var(--color-neural-cyan)' : 'var(--glass-border)',
+                backgroundColor: isFocused ? 'rgba(255, 255, 255, 0.05)' : 'var(--input-bg-inner)'
+              }}
+              transition={{ duration: 0.2 }}
+              className="neural-input-capsule group"
+            >
+              <div className="flex items-center gap-2 px-1.5 py-1">
+                <button 
+                  onClick={handleFileSelect}
+                  className="text-white/30 hover:text-neural-cyan transition-colors p-1" 
+                  title="Add content"
+                  aria-label="Attach file"
+                >
+                    <Plus size={16} />
+                </button>
+                <input
+                  type="text"
+                  value={input}
+                  onChange={(e) => setInput(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && handleSend()}
+                  onPaste={handlePaste}
+                  onFocus={() => setIsFocused(true)}
+                  onBlur={() => setIsFocused(false)}
+                  spellCheck={false}
+                  placeholder="Sync..."
+                  className="bg-transparent border-none outline-none flex-1 text-[12px] py-1 placeholder:opacity-30"
+                  style={{ color: 'var(--text-main)', caretColor: 'var(--color-neural-cyan)' }}
+                />
+                <motion.button
+                  whileHover={{ scale: 1.05 }}
+                  whileTap={{ scale: 0.95 }}
+                  onClick={handleSend}
+                  disabled={!input.trim() && !selectedFile}
+                  className="h-7 w-7 flex items-center justify-center rounded-full disabled:opacity-20 transition-all shadow-lg"
+                  style={{ backgroundColor: 'var(--text-main)', color: theme === 'light' ? 'white' : 'black' }}
+                  aria-label="Send message"
+                >
+                  <Send size={14} />
+                </motion.button>
               </div>
+            </motion.div>
+            <div className="mt-2.5 flex items-center justify-center gap-3 text-[8px] font-bold uppercase tracking-widest leading-none opacity-20" style={{ color: 'var(--text-main)' }}>
+                <span>Quantum Link</span>
+                <span>v3.1</span>
+            </div>
           </div>
       </motion.div>
     </motion.div>
