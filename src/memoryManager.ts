@@ -25,17 +25,23 @@ export class MemoryManager {
   private config: UserConfig;
 
   constructor() {
-    this.memoryPath = path.join(app.getPath('userData'), 'memories.json');
-    this.configPath = path.join(app.getPath('userData'), 'config.json');
-    
-    // Default values
+    this.memoryPath = '';
+    this.configPath = '';
+    // Safe-by-default: no hardcoded endpoint. First run seeds from
+    // AI_API_ENDPOINT / AI_API_TOKEN (.env, see .env.example); after that
+    // the UI settings (saved to userData/config.json) are the source of truth.
     this.config = {
-      apiEndpoint: process.env.AI_API_ENDPOINT || 'https://gemini-multiple-key.vercel.app/v1',
+      apiEndpoint: process.env.AI_API_ENDPOINT || '',
       apiToken: process.env.AI_API_TOKEN || ''
     };
   }
 
   async init() {
+    this.memoryPath = path.join(app.getPath('userData'), 'memories.json');
+    this.configPath = path.join(app.getPath('userData'), 'config.json');
+    
+    console.log(`[MemoryManager] Data path determined: ${app.getPath('userData')}`);
+    
     await this.loadConfig();
     await this.load();
   }

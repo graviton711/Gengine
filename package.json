@@ -1,12 +1,35 @@
 {
   "name": "gengine-fluent",
   "version": "1.0.0",
-  "description": "Minimalist macOS-style AI Assistant",
+  "description": "GEngine — minimalist macOS-style desktop AI assistant for Windows (Electron + React + Vite) with long-term memory, conversation history, Markdown/KaTeX rendering, and a configurable OpenAI-compatible API endpoint.",
+  "keywords": [
+    "electron",
+    "react",
+    "vite",
+    "typescript",
+    "desktop-app",
+    "ai-assistant",
+    "chatbot",
+    "openai-compatible",
+    "windows",
+    "llm",
+    "markdown",
+    "katex"
+  ],
+  "homepage": "https://github.com/graviton711/Gengine#readme",
+  "bugs": {
+    "url": "https://github.com/graviton711/Gengine/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/graviton711/Gengine.git"
+  },
+  "license": "MIT",
   "type": "module",
   "main": "dist/main.cjs",
   "scripts": {
     "dev": "vite",
-    "build": "vite build && npm run build:main",
+    "build": "vite build && npm run build:main && node -e \"require('fs').copyFileSync('src/icon.png', 'dist/icon.png')\"",
     "build:main": "esbuild src/main.ts --bundle --platform=node --outfile=dist/main.cjs --external:electron && esbuild src/preload.ts --bundle --platform=node --outfile=dist/preload.cjs --external:electron",
     "preview": "vite preview",
     "electron": "wait-on tcp:5173 && npm run build:main && electron .",
@@ -41,9 +64,10 @@
     "@types/react": "^18.2.0",
     "@types/react-dom": "^18.2.0",
     "@vitejs/plugin-react": "^4.2.0",
+    "app-builder-bin": "^5.0.0-alpha.12",
     "concurrently": "^8.2.2",
     "electron": "^30.0.0",
-    "electron-builder": "^26.8.1",
+    "electron-builder": "^24.13.3",
     "esbuild": "^0.27.5",
     "tailwindcss": "4.0.0",
     "typescript": "^5.2.2",

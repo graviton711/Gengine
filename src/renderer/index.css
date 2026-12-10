@@ -201,7 +201,7 @@
 .neural-input-capsule {
   background: var(--input-bg-inner);
   border: 1px solid var(--glass-border);
-  @apply backdrop-blur-3xl rounded-full px-2 py-1 transition-all duration-300 ease-out;
+  @apply backdrop-blur-3xl rounded-full px-1.5 transition-all duration-300 ease-out;
   box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1),
               inset 0 0 0 1px rgba(255, 255, 255, 0.05);
 }

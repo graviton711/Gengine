@@ -67,11 +67,11 @@ const ChatMessage = React.memo(({ msg, index, onDeleteMessage, onQuickLook, them
           )}
       </div>
 
-      <div className={`flex flex-col max-w-[85%] ${msg.role === 'user' ? 'items-end' : 'items-start'} relative`}>
-          <div className={`px-4 py-2 text-[12px] leading-relaxed relative group/bubble ${msg.role === 'user' ? 'message-bubble-user' : 'message-bubble-gengine'}`}>
+      <div className={`flex flex-col max-w-[78%] ${msg.role === 'user' ? 'items-end' : 'items-start'} relative`}>
+          <div className={`px-4 py-2.5 text-[12px] leading-relaxed relative group/bubble ${msg.role === 'user' ? 'message-bubble-user' : 'message-bubble-gengine'}`}>
             <MarkdownRenderer content={msg.content} theme={theme} />
 
-          <div className={`absolute top-0 ${msg.role === 'user' ? '-left-8' : '-right-8'} flex flex-col gap-1.5 opacity-0 group-hover/bubble:opacity-100 transition-all`}>
+          <div className={`absolute top-0 ${msg.role === 'user' ? '-left-10' : '-right-10'} flex flex-col gap-2 opacity-0 group-hover/bubble:opacity-100 transition-all`}>
             <button
               onClick={() => onDeleteMessage(msg.id)}
               className="p-1.5 rounded-full bg-red-500/20 hover:bg-red-500/40 text-red-400 hover:text-red-300 transition-all cursor-pointer"
@@ -163,15 +163,29 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({
   const [tempToken, setTempToken] = useState(apiConfig.apiToken);
   const [isSavingConfig, setIsSavingConfig] = useState(false);
 
-  // Sync temp state with incoming props when menu opens
+  // Sync temp state with incoming props
   useEffect(() => {
-    if (isMenuOpen) {
-      setTempEndpoint(apiConfig.apiEndpoint);
-      setTempToken(apiConfig.apiToken);
-    }
-  }, [isMenuOpen, apiConfig]);
+    setTempEndpoint(apiConfig.apiEndpoint);
+    setTempToken(apiConfig.apiToken);
+  }, [apiConfig]);
   const scrollRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  // Smart Auto-expanding Textarea logic
+  useEffect(() => {
+    const textarea = textareaRef.current;
+    if (textarea) {
+      textarea.style.height = '20px';
+      if (textarea.scrollHeight > 20) {
+        const newHeight = Math.min(textarea.scrollHeight, 120);
+        textarea.style.height = `${newHeight}px`;
+        textarea.style.overflow = textarea.scrollHeight > 120 ? 'auto' : 'hidden';
+      } else {
+        textarea.style.overflow = 'hidden';
+      }
+    }
+  }, [input]);
 
   const handleSend = React.useCallback(() => {
     if (input.trim() || selectedFile) {
@@ -206,7 +220,15 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({
         });
       }
     }
-  }, [messages.length, isTyping]);
+  }, [messages.length, isTyping, activeConversationId]);
+
+  // Force scroll to bottom immediately on conversation switch
+  useEffect(() => {
+    const container = scrollRef.current;
+    if (container) {
+      container.scrollTo({ top: container.scrollHeight, behavior: 'auto' });
+    }
+  }, [activeConversationId]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -261,9 +283,9 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({
       if (items[i].type.indexOf('image') !== -1) {
         const file = items[i].getAsFile();
         if (file) {
-          // Senior Logic: Check file size (limit 1MB)
-          if (file.size > 1 * 1024 * 1024) {
-            if (onToast) onToast('Hình ảnh quá lớn (Giới hạn 1MB)');
+          // Senior Logic: Check file size (limit 10MB)
+          if (file.size > 10 * 1024 * 1024) {
+            if (onToast) onToast('Hình ảnh quá lớn (Giới hạn 10MB)');
             return;
           }
 
@@ -493,14 +515,27 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({
         />
 
         <motion.div
+          layout
+          transition={{ type: 'spring', damping: 25, stiffness: 200 }}
           className="flex-1 flex flex-col overflow-hidden relative"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ delay: 0.1, duration: 0.4, ease: "easeOut" }}
         >
+          {/* Subtle click-to-close overlay when sidebar is open */}
+          <AnimatePresence>
+            {isHistoryOpen && (
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 0.4 }}
+                exit={{ opacity: 0 }}
+                onClick={onToggleHistory}
+                className="absolute inset-0 z-[50] cursor-pointer bg-black"
+              />
+            )}
+          </AnimatePresence>
+
           <div 
+            key={activeConversationId || 'new'}
             ref={scrollRef}
-            className="flex-1 overflow-y-auto p-4 space-y-4 scroll-smooth scrollbar-hide"
+            className="flex-1 overflow-y-auto overflow-x-auto p-4 space-y-4 scroll-smooth scrollbar-hide"
           >
             <AnimatePresence mode="popLayout">
               {messages.length === 0 ? (
@@ -577,9 +612,12 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({
             </AnimatePresence>
 
             <motion.div
+              layout
+              initial={false}
               animate={{ 
                 borderColor: isFocused ? 'var(--color-neural-cyan)' : 'var(--glass-border)',
-                backgroundColor: isFocused ? 'rgba(255, 255, 255, 0.05)' : 'var(--input-bg-inner)'
+                backgroundColor: isFocused ? 'rgba(255, 255, 255, 0.05)' : 'var(--input-bg-inner)',
+                borderRadius: input.split('\n').length > 1 || input.length > 50 ? '20px' : '9999px'
               }}
               transition={{ duration: 0.2 }}
               className="neural-input-capsule group"
@@ -593,18 +631,31 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({
                 >
                     <Plus size={16} />
                 </button>
-                <input
-                  type="text"
+                <textarea
+                  ref={textareaRef}
+                  rows={1}
                   value={input}
                   onChange={(e) => setInput(e.target.value)}
-                  onKeyDown={(e) => e.key === 'Enter' && handleSend()}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !e.shiftKey) {
+                      e.preventDefault();
+                      handleSend();
+                    }
+                  }}
                   onPaste={handlePaste}
                   onFocus={() => setIsFocused(true)}
                   onBlur={() => setIsFocused(false)}
                   spellCheck={false}
                   placeholder="Sync..."
-                  className="bg-transparent border-none outline-none flex-1 text-[12px] py-1 placeholder:opacity-30"
-                  style={{ color: 'var(--text-main)', caretColor: 'var(--color-neural-cyan)' }}
+                  className="bg-transparent border-none outline-none flex-1 text-[12px] placeholder:opacity-30 scrollbar-hide resize-none"
+                  style={{ 
+                    color: 'var(--text-main)', 
+                    caretColor: 'var(--color-neural-cyan)',
+                    padding: 0,
+                    margin: 0,
+                    lineHeight: '20px',
+                    overflow: 'hidden'
+                  }}
                 />
                 <motion.button
                   whileHover={{ scale: 1.05 }}

@@ -171,7 +171,17 @@ export default function App() {
     setMessages(prev => [...prev, userMessage]);
     setIsTyping(true);
 
-    if (!apiConfig.apiToken) {
+    let currentConfig = apiConfig;
+    if (!currentConfig.apiToken) {
+      // Fail-safe: Try fetching one more time in case of startup race condition
+      const freshConfig = await window.electronAPI.getAPIConfig();
+      if (freshConfig.apiToken) {
+        currentConfig = freshConfig;
+        setApiConfig(freshConfig);
+      }
+    }
+
+    if (!currentConfig.apiToken) {
       setTimeout(() => {
         setMessages(prev => [...prev, {
           id: (Date.now() + 1).toString(),

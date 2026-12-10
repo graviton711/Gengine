@@ -26,10 +26,11 @@ export class HistoryManager {
   private conversations: Conversation[] = [];
 
   constructor() {
-    this.historyPath = path.join(app.getPath('userData'), 'history.json');
+    this.historyPath = '';
   }
 
   async init() {
+    this.historyPath = path.join(app.getPath('userData'), 'history.json');
     await this.load();
   }
 

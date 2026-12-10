@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, screen, dialog } from 'electron';
+import { app, BrowserWindow, ipcMain, screen, dialog, Tray, Menu, globalShortcut, nativeImage } from 'electron';
 import * as path from 'path';
 import * as fs from 'fs/promises';
 import { MemoryManager } from './memoryManager';
@@ -6,11 +6,36 @@ import { HistoryManager } from './historyManager';
 import 'dotenv/config';
 
 let mainWindow: BrowserWindow | null = null;
-const memoryManager = new MemoryManager();
-const historyManager = new HistoryManager();
+let memoryManager: MemoryManager;
+let historyManager: HistoryManager;
 
 let lastBallX = 0;
 let lastBallY = 0;
+let tray: Tray | null = null;
+
+function resetBallPosition() {
+  if (mainWindow) {
+    const primaryDisplay = screen.getPrimaryDisplay();
+    const { width, height } = primaryDisplay.workAreaSize;
+    const padding = 20;
+    
+    // Bottom right default
+    const targetX = width - 120 - padding;
+    const targetY = height - 120 - padding;
+    
+    lastBallX = targetX;
+    lastBallY = targetY;
+    
+    if (mainWindow.getBounds().width <= 120) {
+      glideWindowTo(mainWindow, targetX, targetY);
+    } else {
+      mainWindow.setPosition(targetX, targetY);
+    }
+    
+    mainWindow.show();
+    mainWindow.focus();
+  }
+}
 
 // Helper function for smooth window gliding
 function glideWindowTo(win: BrowserWindow, targetX: number, targetY: number, duration: number = 250) {
@@ -121,22 +146,79 @@ ipcMain.on('resize-window', (_event: any, { width: newWidth, height: newHeight, 
       x: targetX,
       y: targetY
     }, false);
+
+    // Battery Optimization: Manage Sensor state based on window size
+    if (actualWidth <= 120) {
+      startSensorMode();
+    } else {
+      stopSensorMode();
+      updateIgnoreState(false); // Force clickable in chat mode
+    }
   }
 });
 
-// Throttled mouse ignore logic for performance
-let ignoreMouseLock = false;
-ipcMain.on('set-ignore-mouse', (_event, ignore: boolean) => {
-  if (mainWindow && !ignoreMouseLock) {
+// VITAL: Multi-layer Mouse Protection System
+// Layer 1: Independent Main Process Tracking (Sensor mode)
+// This ensures that even if the renderer is hanging/busy, the ball remains clickable.
+let sensorInterval: NodeJS.Timeout | null = null;
+let currentIgnoreState = false;
+
+function updateIgnoreState(ignore: boolean) {
+  if (mainWindow && !mainWindow.isDestroyed()) {
     const bounds = mainWindow.getBounds();
-    if (ignore && bounds.width > 120) return;
     
-    mainWindow.setIgnoreMouseEvents(ignore, { forward: true });
+    // VITAL: Ngăn chặn lỗi "Chat không click được".
+    // Nếu cửa sổ đang mở rộng (Chat mode), tuyệt đối không được bật ignore mouse.
+    if (bounds.width > 150) {
+      ignore = false;
+    }
     
-    // Prevent excessive switching
-    ignoreMouseLock = true;
-    setTimeout(() => { ignoreMouseLock = false; }, 32);
+    if (currentIgnoreState !== ignore) {
+      mainWindow.setIgnoreMouseEvents(ignore, { forward: true });
+      currentIgnoreState = ignore;
+    }
   }
+}
+
+function startSensorMode() {
+  if (sensorInterval) return;
+  
+  sensorInterval = setInterval(() => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    
+    const bounds = mainWindow.getBounds();
+    
+    // Only track if in Ball mode (small window)
+    if (bounds.width > 150) {
+      // In Chat mode, always stay clickable
+      updateIgnoreState(false);
+      return;
+    }
+
+    const mouse = screen.getCursorScreenPoint();
+    
+    // Check if mouse is within the interactive "Ball Zone"
+    // Ball is 64px in a 120px container, but we allow 80px for a "soft" target
+    const ballCenterX = bounds.x + bounds.width / 2;
+    const ballCenterY = bounds.y + bounds.height / 2;
+    const distance = Math.hypot(mouse.x - ballCenterX, mouse.y - ballCenterY);
+    
+    const isOverBall = distance < 45; // 45px radius for the 120x120 window
+    
+    updateIgnoreState(!isOverBall);
+  }, 100); // 10Hz is plenty for responsiveness (uses <0.01% CPU)
+}
+
+function stopSensorMode() {
+  if (sensorInterval) {
+    clearInterval(sensorInterval);
+    sensorInterval = null;
+  }
+}
+
+ipcMain.on('set-ignore-mouse', (_event, ignore: boolean) => {
+  // Respect renderer signals during normal operation
+  updateIgnoreState(ignore);
 });
 
 // IPC Handler for moving window
@@ -161,7 +243,11 @@ ipcMain.on('start-drag', (event) => {
 
   const startMouse = screen.getCursorScreenPoint();
   const startWin = win.getPosition();
-  const currentBounds = win.getBounds();
+  const [width, height] = win.getSize();
+
+  // FIX: Chốt workArea của màn hình hiện tại ngay từ lúc bắt đầu kéo
+  const display = screen.getDisplayMatching(win.getBounds());
+  const { workArea } = display;
 
   // Calculate the constant offset between mouse and window top-left in logical pixels
   const offsetX = startMouse.x - startWin[0];
@@ -170,17 +256,26 @@ ipcMain.on('start-drag', (event) => {
   dragInterval = setInterval(() => {
     if (win && !win.isDestroyed()) {
       const currentMouse = screen.getCursorScreenPoint();
-      const nextX = Math.round(currentMouse.x - offsetX);
-      const nextY = Math.round(currentMouse.y - offsetY);
+      let nextX = Math.round(currentMouse.x - offsetX);
+      let nextY = Math.round(currentMouse.y - offsetY);
+
+      // Boundary Enforcement sử dụng workArea đã chốt
+      // Clamp X
+      if (nextX < workArea.x) nextX = workArea.x;
+      if (nextX + width > workArea.x + workArea.width) nextX = workArea.x + workArea.width - width;
+
+      // Clamp Y
+      if (nextY < workArea.y) nextY = workArea.y;
+      if (nextY + height > workArea.y + workArea.height) nextY = workArea.y + workArea.height - height;
 
       win.setBounds({
         x: nextX,
         y: nextY,
-        width: currentBounds.width,
-        height: currentBounds.height
+        width: width,
+        height: height
       }, false);
 
-      if (currentBounds.width <= 120) {
+      if (width <= 120) {
         lastBallX = nextX;
         lastBallY = nextY;
       }
@@ -229,6 +324,7 @@ function createWindow() {
     skipTaskbar: true,
     hasShadow: false, // Avoid window shadow for transparent sphere
     backgroundColor: '#00000000',
+    icon: path.resolve(__dirname, 'icon.png'),
     webPreferences: {
       preload: path.resolve(app.getAppPath(), 'dist/preload.cjs'),
       nodeIntegration: false,
@@ -253,9 +349,57 @@ function createWindow() {
 }
 
 app.whenReady().then(async () => {
+  memoryManager = new MemoryManager();
+  historyManager = new HistoryManager();
+  
   await memoryManager.init();
   await historyManager.init();
   createWindow();
+
+  // Setup Safety & Interaction systems
+  setupTray();
+  setupGlobalShortcuts();
+
+  // Start in Sensor mode by default as we start as a Ball
+  startSensorMode();
+});
+
+function setupTray() {
+  const iconPath = path.resolve(app.getAppPath(), 'dist/icon.png');
+  const icon = nativeImage.createFromPath(iconPath);
+  const trayIcon = icon.resize({ width: 16, height: 16 });
+  
+  tray = new Tray(trayIcon);
+  const contextMenu = Menu.buildFromTemplate([
+    { label: 'GEngine Pro', enabled: false },
+    { type: 'separator' },
+    { label: 'Lôi Quả Cầu ra (Rescue)', click: resetBallPosition },
+    { label: 'Mở Chat', click: () => {
+      if (mainWindow) {
+        mainWindow.show();
+        mainWindow.focus();
+      }
+    }},
+    { type: 'separator' },
+    { label: 'Thoát GEngine', click: () => app.quit() }
+  ]);
+  
+  tray.setToolTip('GEngine Assistant');
+  tray.setContextMenu(contextMenu);
+  tray.on('double-click', () => {
+    resetBallPosition();
+  });
+}
+
+function setupGlobalShortcuts() {
+  // Alt+Shift+G for instant rescue
+  globalShortcut.register('Alt+Shift+G', () => {
+    resetBallPosition();
+  });
+}
+
+app.on('will-quit', () => {
+  globalShortcut.unregisterAll();
 });
 
 app.on('window-all-closed', () => {
@@ -278,8 +422,8 @@ ipcMain.handle('select-file', async () => {
   
   try {
     const stats = await fs.stat(filePath);
-    if (stats.size > 1 * 1024 * 1024) { // 1MB limit for server stability
-      return { error: 'Tập tin quá lớn (Giới hạn 1MB). Hãy chia nhỏ tập tin.' };
+    if (stats.size > 10 * 1024 * 1024) { // 10MB limit for server stability
+      return { error: 'Tập tin quá lớn (Giới hạn 10MB). Hãy chia nhỏ tập tin.' };
     }
 
     const isImage = ['.jpg', '.jpeg', '.png', '.gif', '.webp'].includes(extension);
