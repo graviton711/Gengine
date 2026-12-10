@@ -25,6 +25,10 @@
     "url": "git+https://github.com/graviton711/Gengine.git"
   },
   "license": "MIT",
+  "overrides": {
+    "tar": "^8.1.7",
+    "katex": "^0.19.1"
+  },
   "type": "module",
   "main": "dist/main.cjs",
   "scripts": {
@@ -64,11 +68,10 @@
     "@types/react": "^18.2.0",
     "@types/react-dom": "^18.2.0",
     "@vitejs/plugin-react": "^4.2.0",
-    "app-builder-bin": "^5.0.0-alpha.12",
     "concurrently": "^8.2.2",
-    "electron": "^30.0.0",
-    "electron-builder": "^24.13.3",
-    "esbuild": "^0.27.5",
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
     "tailwindcss": "4.0.0",
     "typescript": "^5.2.2",
     "vite": "^6.0.0",
@@ -79,7 +82,7 @@
     "@types/react-syntax-highlighter": "^15.5.13",
     "dotenv": "^17.4.0",
     "framer-motion": "^11.0.0",
-    "katex": "^0.16.44",
+    "katex": "^0.19.1",
     "lucide-react": "^0.300.0",
     "openai": "^4.24.0",
     "react": "^18.2.0",
