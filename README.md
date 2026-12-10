@@ -12,6 +12,7 @@
 ## Table of Contents
 
 - [Install (Windows)](#install-windows)
+  - [Uninstall (Windows)](#uninstall-windows)
 - [Features](#features)
 - [Requirements](#requirements)
 - [Development](#development)
@@ -30,6 +31,24 @@ curl.exe -L -o "$env:LOCALAPPDATA\GEngine.exe" "https://github.com/graviton711/G
 ```
 
 Prefer a proper installer (shortcuts, uninstall entry)? Download `GEngine Setup 1.0.0.exe` from the [v1.0.0 release](https://github.com/graviton711/Gengine/releases/tag/v1.0.0) and run it. Builds are unsigned, so SmartScreen may warn on first run.
+
+### Uninstall (Windows)
+
+Clean removal — app exe, shortcuts, and all saved data (endpoint/token config, memories, conversation history in `%APPDATA%\gengine-fluent`):
+
+Portable build:
+
+```powershell
+Stop-Process -Name GEngine -Force -ErrorAction SilentlyContinue; Remove-Item "$env:LOCALAPPDATA\GEngine.exe" -Force; Remove-Item "$env:APPDATA\gengine-fluent" -Recurse -Force
+```
+
+Installer build (runs the NSIS uninstaller silently, then removes leftover app data):
+
+```powershell
+& "$env:LOCALAPPDATA\Programs\GEngine\Uninstall GEngine.exe" /S; Start-Sleep -Seconds 2; Remove-Item "$env:APPDATA\gengine-fluent" -Recurse -Force
+```
+
+From a clone, `powershell -ExecutionPolicy Bypass -File scripts\uninstall.ps1` does all of the above for either build (`-WhatIf` previews every removal). Back up `%APPDATA%\gengine-fluent` first if you want to keep your config/memories — clean uninstall deletes it.
 
 Then open Settings in the app and set your API endpoint + token (or seed them via `.env` before first launch — see [Configuration](#configuration)).
 
