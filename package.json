@@ -27,7 +27,14 @@
   "license": "MIT",
   "overrides": {
     "tar": "^8.1.7",
-    "katex": "^0.19.1"
+    "katex": "^0.19.1",
+    "@electron/asar": "^4.3.4",
+    "@electron/universal": "^3.0.6",
+    "app-builder-lib": {
+      "minimatch": "^11.0.12",
+      "rimraf": "^6.1.4",
+      "glob": "^14.0.9"
+    }
   },
   "type": "module",
   "main": "dist/main.cjs",
@@ -38,7 +45,8 @@
     "preview": "vite preview",
     "electron": "wait-on tcp:5173 && npm run build:main && electron .",
     "start": "concurrently \"npm run dev\" \"npm run electron\"",
-    "dist": "npm run build && electron-builder"
+    "dist": "npm run build && electron-builder",
+    "repair-cache": "node scripts/repair-wincodesign-cache.mjs"
   },
   "build": {
     "appId": "com.gengine.fluent",

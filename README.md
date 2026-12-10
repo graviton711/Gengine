@@ -11,6 +11,7 @@
 
 ## Table of Contents
 
+- [Install (Windows)](#install-windows)
 - [Features](#features)
 - [Requirements](#requirements)
 - [Development](#development)
@@ -19,6 +20,18 @@
 - [Tests](#tests)
 - [Known limitations](#known-limitations)
 - [License](#license)
+
+## Install (Windows)
+
+One command — download the portable build and run it (no installer, no admin):
+
+```powershell
+curl.exe -L -o "$env:LOCALAPPDATA\GEngine.exe" "https://github.com/graviton711/Gengine/releases/download/v1.0.0/GEngine%201.0.0.exe"; & "$env:LOCALAPPDATA\GEngine.exe"
+```
+
+Prefer a proper installer (shortcuts, uninstall entry)? Download `GEngine Setup 1.0.0.exe` from the [v1.0.0 release](https://github.com/graviton711/Gengine/releases/tag/v1.0.0) and run it. Builds are unsigned, so SmartScreen may warn on first run.
+
+Then open Settings in the app and set your API endpoint + token (or seed them via `.env` before first launch — see [Configuration](#configuration)).
 
 ## Features
 
@@ -57,6 +70,8 @@ GEngine talks to any OpenAI-compatible gateway exposing `POST /chat/completions`
 1. **In-app Settings** — open the chat menu → Endpoint / Access Token → Sync Link. Saved to `config.json` in the app's userData folder (`%APPDATA%/GEngine/` on Windows) and used on every following launch.
 2. **`.env` seed (first run only)** — set `AI_API_ENDPOINT` and `AI_API_TOKEN` (see `.env.example`). They seed the configuration only when no saved config exists yet; Settings remain the source of truth afterwards.
 
+**Models are configurable too.** Settings expose separate fields for the chat model, the background fact-extraction model, and the embedding model; `.env` equivalents are `AI_CHAT_MODEL`, `AI_EXTRACTION_MODEL`, and `AI_EMBEDDING_MODEL`. Defaults are current stable Gemini names (`gemini-3.8-flash`, `gemini-3.5-flash-lite`, `gemini-embedding-2` per Google's deprecations page, Dec 2026) — point them at whatever model names your endpoint serves.
+
 There is intentionally **no default endpoint**: a fresh install starts unconfigured and asks you to link an endpoint before sending.
 
 ## Production build
@@ -66,23 +81,23 @@ npm run build   # Vite renderer + esbuild main/preload → dist/
 npm run dist    # electron-builder → dist-app/ (NSIS installer + portable exe)
 ```
 
-> **Windows prerequisite:** electron-builder extracts the winCodeSign cache, which contains symlinks. On a stock Windows install without Developer Mode (or elevation) that extraction fails with “A required privilege is not held by the client”. Enable **Settings → Privacy & security → For developers → Developer Mode**, then re-run `npm run dist`.
+> **Windows prerequisite:** electron-builder extracts the winCodeSign cache, which contains symlinks. On a stock Windows install without Developer Mode (or elevation) that extraction fails with “A required privilege is not held by the client”, leaving 0-byte stubs. Either run `npm run repair-cache` first (replaces those stubs with copies of their targets in your local cache), or enable **Settings → Privacy & security → For developers → Developer Mode**, then run `npm run dist`.
 
 The output will be generated in the `dist-app` directory.
 
 ## Tests
 
 ```bash
-node --test test/memory-config.test.mjs   # config-default regression tests
+node --test test/model-config.test.mjs test/memory-config.test.mjs   # config/model regression tests
 npx tsc --noEmit                          # typecheck
 npm run build                             # production build
 ```
 
 ## Known limitations
 
-- **Hardcoded model names.** Chat and embeddings requests use Gemini preview model names (`gemini-3.1-flash-lite-preview`, `gemini-2.0-flash-lite`, `gemini-embedding-2-preview` in `src/main.ts` / `src/memoryManager.ts`). Your endpoint must serve those exact model names (e.g. a Gemini-compatible gateway), or the models need editing in code.
-- **Dependencies not yet modernized.** `npm audit` still reports vulnerabilities that require breaking major upgrades (Electron 30 / Vite 6 era tree). Non-breaking fixes are applied; major upgrades are left as tracked maintenance.
-- **Renderer bundle size.** Vite warns the main chunk exceeds 500 kB minified; code-splitting is future work.
+- **Embedding request shape.** Embeddings requests send the Gemini-native `{ content: { parts: [{ text }] } }` body; your gateway must accept that shape on `/embeddings` (chat completion bodies are standard OpenAI shape). Model *names* are configurable in Settings; the body shape is not.
+- **Unsigned builds.** No code-signing certificate is configured, so SmartScreen may warn when running the installer or portable exe.
+- **Pinned dependency overrides.** `package.json` `overrides` pin `tar`, `katex`, `@electron/asar`, `@electron/universal`, `minimatch`, `rimraf`, and `glob` to patched versions inside electron-builder's chain. Revisit them when electron-builder updates its own pins; `npm audit` currently reports zero vulnerabilities.
 
 ## License
 

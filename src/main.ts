@@ -1,7 +1,7 @@
 import { app, BrowserWindow, ipcMain, screen, dialog, Tray, Menu, globalShortcut, nativeImage } from 'electron';
 import * as path from 'path';
 import * as fs from 'fs/promises';
-import { MemoryManager } from './memoryManager';
+import { MemoryManager, DEFAULT_CHAT_MODEL, DEFAULT_EXTRACTION_MODEL } from './memoryManager';
 import { HistoryManager } from './historyManager';
 import 'dotenv/config';
 
@@ -491,7 +491,7 @@ ipcMain.handle('ai-request', async (_event: any, payload: { messages: any[] }) =
         'Authorization': `Bearer ${apiToken}`
       },
       body: JSON.stringify({
-        model: 'gemini-3.1-flash-lite-preview',
+        model: config.chatModel || DEFAULT_CHAT_MODEL,
         messages: messages.map(m => ({ role: m.role, content: m.content })),
         temperature: 0.7
       })
@@ -547,7 +547,7 @@ Trích xuất facts (tiếng Việt):`;
         'Authorization': `Bearer ${apiToken}`
       },
       body: JSON.stringify({
-        model: 'gemini-2.0-flash-lite',
+        model: config.extractionModel || DEFAULT_EXTRACTION_MODEL,
         messages: [{ role: 'user', content: prompt }],
         temperature: 0.1
       })

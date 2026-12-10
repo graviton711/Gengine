@@ -16,7 +16,20 @@ export interface Memory {
 export interface UserConfig {
   apiEndpoint: string;
   apiToken: string;
+  chatModel: string;
+  extractionModel: string;
+  embeddingModel: string;
 }
+
+// Current stable model defaults (Google AI deprecations page, Dec 2026):
+// the 3.1 Flash-Lite preview shut down 2026-05-25, 2.0 Flash-Lite on
+// 2026-06-01, and Embedding 2 Preview on 2026-08-10. Google recommends
+// 3.5 Flash-Lite or 3.8 Flash for new projects; Embedding 2 is the GA
+// replacement for the embedding previews. All three stay overridable
+// via Settings or AI_CHAT_MODEL / AI_EXTRACTION_MODEL / AI_EMBEDDING_MODEL.
+export const DEFAULT_CHAT_MODEL = 'gemini-3.8-flash';
+export const DEFAULT_EXTRACTION_MODEL = 'gemini-3.5-flash-lite';
+export const DEFAULT_EMBEDDING_MODEL = 'gemini-embedding-2';
 
 export class MemoryManager {
   private memories: Memory[] = [];
@@ -32,7 +45,10 @@ export class MemoryManager {
     // the UI settings (saved to userData/config.json) are the source of truth.
     this.config = {
       apiEndpoint: process.env.AI_API_ENDPOINT || '',
-      apiToken: process.env.AI_API_TOKEN || ''
+      apiToken: process.env.AI_API_TOKEN || '',
+      chatModel: process.env.AI_CHAT_MODEL || DEFAULT_CHAT_MODEL,
+      extractionModel: process.env.AI_EXTRACTION_MODEL || DEFAULT_EXTRACTION_MODEL,
+      embeddingModel: process.env.AI_EMBEDDING_MODEL || DEFAULT_EMBEDDING_MODEL
     };
   }
 
@@ -49,7 +65,12 @@ export class MemoryManager {
   async loadConfig(): Promise<UserConfig> {
     try {
       const data = await fs.readFile(this.configPath, 'utf-8');
-      this.config = JSON.parse(data);
+      // Merge over constructor defaults so configs saved before the model
+      // fields existed (or with blank model fields) fall back to defaults.
+      this.config = { ...this.config, ...JSON.parse(data) };
+      if (!this.config.chatModel) this.config.chatModel = DEFAULT_CHAT_MODEL;
+      if (!this.config.extractionModel) this.config.extractionModel = DEFAULT_EXTRACTION_MODEL;
+      if (!this.config.embeddingModel) this.config.embeddingModel = DEFAULT_EMBEDDING_MODEL;
     } catch (e) {
       // Configuration doesn't exist yet, keep defaults
     }
@@ -89,7 +110,7 @@ export class MemoryManager {
           'Authorization': `Bearer ${this.config.apiToken}`
         },
         body: JSON.stringify({
-          model: 'gemini-embedding-2-preview',
+          model: this.config.embeddingModel || DEFAULT_EMBEDDING_MODEL,
           content: { parts: [{ text }] }
         })
       });

@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, Suspense, lazy } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
   Send, 
@@ -19,7 +19,8 @@ import {
   Library
 } from 'lucide-react';
 import { MiniCore } from './MiniCore';
-import { MarkdownRenderer } from './MarkdownRenderer';
+// Lazy: keeps react-markdown + KaTeX + syntax highlighting out of the main bundle.
+const MarkdownRenderer = lazy(() => import('./MarkdownRenderer').then(m => ({ default: m.MarkdownRenderer })));
 import { ConversationSidebar } from './ConversationSidebar';
 
 interface Message {
@@ -69,7 +70,9 @@ const ChatMessage = React.memo(({ msg, index, onDeleteMessage, onQuickLook, them
 
       <div className={`flex flex-col max-w-[78%] ${msg.role === 'user' ? 'items-end' : 'items-start'} relative`}>
           <div className={`px-4 py-2.5 text-[12px] leading-relaxed relative group/bubble ${msg.role === 'user' ? 'message-bubble-user' : 'message-bubble-gengine'}`}>
-            <MarkdownRenderer content={msg.content} theme={theme} />
+            <Suspense fallback={<div className="whitespace-pre-wrap">{msg.content}</div>}>
+              <MarkdownRenderer content={msg.content} theme={theme} />
+            </Suspense>
 
           <div className={`absolute top-0 ${msg.role === 'user' ? '-left-10' : '-right-10'} flex flex-col gap-2 opacity-0 group-hover/bubble:opacity-100 transition-all`}>
             <button
@@ -118,8 +121,11 @@ interface ChatInterfaceProps {
   apiConfig: {
     apiEndpoint: string;
     apiToken: string;
+    chatModel: string;
+    extractionModel: string;
+    embeddingModel: string;
   };
-  onSaveAPIConfig: (config: { apiEndpoint: string; apiToken: string }) => void;
+  onSaveAPIConfig: (config: { apiEndpoint: string; apiToken: string; chatModel: string; extractionModel: string; embeddingModel: string }) => void;
   isHistoryOpen: boolean;
   onToggleHistory: () => void;
   historySummaries: any[];
@@ -161,12 +167,18 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({
   
   const [tempEndpoint, setTempEndpoint] = useState(apiConfig.apiEndpoint);
   const [tempToken, setTempToken] = useState(apiConfig.apiToken);
+  const [tempChatModel, setTempChatModel] = useState(apiConfig.chatModel ?? '');
+  const [tempExtractionModel, setTempExtractionModel] = useState(apiConfig.extractionModel ?? '');
+  const [tempEmbeddingModel, setTempEmbeddingModel] = useState(apiConfig.embeddingModel ?? '');
   const [isSavingConfig, setIsSavingConfig] = useState(false);
 
   // Sync temp state with incoming props
   useEffect(() => {
     setTempEndpoint(apiConfig.apiEndpoint);
     setTempToken(apiConfig.apiToken);
+    setTempChatModel(apiConfig.chatModel ?? '');
+    setTempExtractionModel(apiConfig.extractionModel ?? '');
+    setTempEmbeddingModel(apiConfig.embeddingModel ?? '');
   }, [apiConfig]);
   const scrollRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -413,10 +425,49 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({
                         />
                       </div>
 
+                      <div className="space-y-1">
+                        <label className="text-[8px] uppercase tracking-tighter opacity-40 ml-1">Chat model</label>
+                        <input
+                          type="text"
+                          value={tempChatModel}
+                          onChange={(e) => setTempChatModel(e.target.value)}
+                          placeholder="gemini-3.8-flash"
+                          className="w-full bg-white/5 border border-white/10 rounded-lg px-2.5 py-1.5 text-[10px] outline-none focus:border-neural-cyan/50 transition-all font-mono"
+                        />
+                      </div>
+
+                      <div className="space-y-1">
+                        <label className="text-[8px] uppercase tracking-tighter opacity-40 ml-1">Extraction model</label>
+                        <input
+                          type="text"
+                          value={tempExtractionModel}
+                          onChange={(e) => setTempExtractionModel(e.target.value)}
+                          placeholder="gemini-3.5-flash-lite"
+                          className="w-full bg-white/5 border border-white/10 rounded-lg px-2.5 py-1.5 text-[10px] outline-none focus:border-neural-cyan/50 transition-all font-mono"
+                        />
+                      </div>
+
+                      <div className="space-y-1">
+                        <label className="text-[8px] uppercase tracking-tighter opacity-40 ml-1">Embedding model</label>
+                        <input
+                          type="text"
+                          value={tempEmbeddingModel}
+                          onChange={(e) => setTempEmbeddingModel(e.target.value)}
+                          placeholder="gemini-embedding-2"
+                          className="w-full bg-white/5 border border-white/10 rounded-lg px-2.5 py-1.5 text-[10px] outline-none focus:border-neural-cyan/50 transition-all font-mono"
+                        />
+                      </div>
+
                       <button
                         onClick={async () => {
                           setIsSavingConfig(true);
-                          await onSaveAPIConfig({ apiEndpoint: tempEndpoint, apiToken: tempToken });
+                          await onSaveAPIConfig({
+                            apiEndpoint: tempEndpoint,
+                            apiToken: tempToken,
+                            chatModel: tempChatModel.trim() || 'gemini-3.8-flash',
+                            extractionModel: tempExtractionModel.trim() || 'gemini-3.5-flash-lite',
+                            embeddingModel: tempEmbeddingModel.trim() || 'gemini-embedding-2'
+                          });
                           setTimeout(() => {
                              setIsSavingConfig(false);
                              setIsMenuOpen(false);

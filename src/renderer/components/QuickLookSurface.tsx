@@ -1,7 +1,8 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState, Suspense, lazy } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Copy, Check, FileText, Download, Hash, Clock, FileCode } from 'lucide-react';
-import { MarkdownRenderer } from './MarkdownRenderer';
+// Lazy: keeps react-markdown + KaTeX + syntax highlighting out of the main bundle.
+const MarkdownRenderer = lazy(() => import('./MarkdownRenderer').then(m => ({ default: m.MarkdownRenderer })));
 
 interface QuickLookSurfaceProps {
   isOpen: boolean;
@@ -133,7 +134,9 @@ export const QuickLookSurface: React.FC<QuickLookSurfaceProps> = ({ isOpen, onCl
             <div className="flex-1 overflow-y-auto px-12 py-8 scrollbar-hide">
               <div className="max-w-[680px] mx-auto">
                 <div className="prose-clean">
-                  <MarkdownRenderer content={content} theme={theme} />
+                  <Suspense fallback={<div className="whitespace-pre-wrap">{content}</div>}>
+                    <MarkdownRenderer content={content} theme={theme} />
+                  </Suspense>
                 </div>
               </div>
             </div>

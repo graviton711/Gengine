@@ -19,6 +19,20 @@ export default defineConfig({
     },
   },
   base: './', // Essential for Electron to load assets correctly
+  build: {
+    rollupOptions: {
+      output: {
+        // Vendor-split the heavy markdown stack so no single chunk
+        // crosses Vite's 500 kB warning line (the lazy MarkdownRenderer
+        // chunk itself shrinks to just the component code).
+        manualChunks: {
+          'katex-vendor': ['katex'],
+          'markdown-vendor': ['react-markdown', 'remark-gfm', 'remark-math', 'rehype-katex'],
+          'highlighter-vendor': ['react-syntax-highlighter'],
+        },
+      },
+    },
+  },
   server: {
     port: 5173,
     strictPort: true,

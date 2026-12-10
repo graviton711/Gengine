@@ -17,8 +17,8 @@ declare global {
       stopDrag: () => void;
       getAutoStartStatus: () => Promise<boolean>;
       toggleAutoStart: () => Promise<boolean>;
-      getAPIConfig: () => Promise<{ apiEndpoint: string, apiToken: string }>;
-      saveAPIConfig: (config: { apiEndpoint: string, apiToken: string }) => Promise<void>;
+      getAPIConfig: () => Promise<{ apiEndpoint: string, apiToken: string, chatModel: string, extractionModel: string, embeddingModel: string }>;
+      saveAPIConfig: (config: { apiEndpoint: string, apiToken: string, chatModel: string, extractionModel: string, embeddingModel: string }) => Promise<void>;
       getHistory: () => Promise<any[]>;
       loadChat: (id: string) => Promise<any>;
       saveChat: (conversation: any) => Promise<void>;
@@ -47,9 +47,12 @@ export default function App() {
   const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
   const [historySummaries, setHistorySummaries] = useState<any[]>([]);
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
-  const [apiConfig, setApiConfig] = useState<{ apiEndpoint: string, apiToken: string }>({
+  const [apiConfig, setApiConfig] = useState<{ apiEndpoint: string, apiToken: string, chatModel: string, extractionModel: string, embeddingModel: string }>({
     apiEndpoint: '',
-    apiToken: ''
+    apiToken: '',
+    chatModel: 'gemini-3.8-flash',
+    extractionModel: 'gemini-3.5-flash-lite',
+    embeddingModel: 'gemini-embedding-2'
   });
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
     const saved = localStorage.getItem('gengine-theme');
